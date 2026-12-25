@@ -26,6 +26,8 @@ require dirname(__DIR__).'/Perla/module.php';
 function verify($ok){if (!$ok) throw new RuntimeException('Test fehlgeschlagen');}
 $v=PerlaClient::decode(hex2bin('84560200bd020106bc0734001202155400000000'));
 verify($v['Salt']===38.305 && $v['Level']===73.7 && $v['Capacity']===52 && !$v['Alarm']);
+$full=PerlaClient::decode(hex2bin('50340300bd020106bc0734001202155400000000'));
+verify($full['Salt']===52.5 && $full['Level']===100.0);
 verify($v['Firmware']==='2.21' && $v['Dose']===1.98);
 try { PerlaClient::decode(''); verify(false); } catch(RuntimeException $e) {verify(str_contains($e->getMessage(),'Status'));}
 const VARIABLE_PRESENTATION_VALUE_PRESENTATION='value';
