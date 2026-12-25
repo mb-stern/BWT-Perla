@@ -1,0 +1,14 @@
+{
+    "id": "{56DA65BA-B86F-46CE-B36F-E66EAF16EEA5}",
+    "name": "BWT Perla",
+    "type": 3,
+    "vendor": "BWT",
+    "aliases": [
+        "AQA Perla"
+    ],
+    "parentRequirements": [],
+    "childRequirements": [],
+    "implemented": [],
+    "prefix": "BWTP",
+    "url": "https://github.com/mb-stern/BWT-Perla#readme"
+}
