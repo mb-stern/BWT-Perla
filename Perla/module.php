@@ -177,18 +177,24 @@ class BWTPerla extends IPSModuleStrict
     public function GetConfigurationForm(): string
     {
         $id=$this->ReadPropertyInteger('Shelly');
+        $address=$this->ReadPropertyString('Address');
+        $host=trim($this->ReadPropertyString('Host'));
+        $gateways=$this->gateways($id ? [$id=>$this->host($id)] : []);
+        $devices=$this->devices([],$address);
         $items=[
-            ['type'=>'Button','caption'=>'Erreichbare Shellys suchen','onClick'=>'BWTP_FindShellys($id, $Shelly);'],
-            ['type'=>'Select','name'=>'Shelly','caption'=>'Shelly','width'=>'100%','options'=>$this->gateways($id ? [$id=>$this->host($id)] : [])],
-            ['type'=>'Button','caption'=>'AQA-Geräte suchen','onClick'=>'BWTP_FindDevices($id, $Shelly, $Host, $Address);'],
-            ['type'=>'Select','name'=>'Address','caption'=>'AQA-Gerät','width'=>'100%','options'=>$this->devices([],$this->ReadPropertyString('Address'))],
+            ['type'=>'Button','name'=>'Discover','caption'=>'Geräte suchen','onClick'=>'BWTP_Discover($id, $Shelly, $Host, $Address);'],
+            ['type'=>'Label','name'=>'GatewayName','caption'=>'Shelly · '.($host ?: ($gateways[1]['caption'] ?? 'Noch nicht gewählt'))],
+            ['type'=>'Select','name'=>'Shelly','caption'=>'Shelly','width'=>'100%','visible'=>false,'options'=>$gateways,
+                'onChange'=>'if ($Shelly > 0) BWTP_ChooseShelly($id, $Shelly, $Host, $Address);'],
+            ['type'=>'Label','name'=>'DeviceName','caption'=>'AQA · '.($devices[1]['caption'] ?? 'Noch nicht gewählt')],
+            ['type'=>'Select','name'=>'Address','caption'=>'AQA-Gerät','width'=>'100%','visible'=>false,'options'=>$devices],
             ['type'=>'Label','name'=>'Result','caption'=>$this->GetValue('Status')],
             ['type'=>'ExpansionPanel','caption'=>'Erweitert','expanded'=>$this->ReadPropertyString('Host')!=='','items'=>[
                 ['type'=>'ValidationTextBox','name'=>'Host','caption'=>'Host oder IPv4 (hat Vorrang)'],
             ]],
             ['type'=>'NumberSpinner','name'=>'Minutes','caption'=>'Minuten (0 = manuell)','minimum'=>0,'maximum'=>1440],
-            ['type'=>'NumberSpinner','name'=>'MinPercent','caption'=>'Salzwarnung ab','minimum'=>0,'maximum'=>100],
-            ['type'=>'NumberSpinner','name'=>'MinDays','caption'=>'Reichweitenwarnung ab','minimum'=>0],
+            ['type'=>'NumberSpinner','name'=>'MinPercent','caption'=>'Salzwarnung ab (%)','minimum'=>0,'maximum'=>100],
+            ['type'=>'NumberSpinner','name'=>'MinDays','caption'=>'Reichweitenwarnung ab (Tage)','minimum'=>0],
             ['type'=>'CheckBox','name'=>'Manage','caption'=>'Lokale Salzverwaltung aktivieren']
         ];
         $actions=[['type'=>'Button','caption'=>'Jetzt aktualisieren','onClick'=>'BWTP_UpdateNow($id);']];
@@ -201,33 +207,113 @@ class BWTPerla extends IPSModuleStrict
         $this->UpdateFormField('Result','caption',$this->GetValue('Status'));
     }
 
-    public function FindShellys(int $selected): void
+    public function Discover(int $selected,string $host,string $address): void
     {
+        $lock='BWTPDiscover'.$this->InstanceID;
+        if (!IPS_SemaphoreEnter($lock,0)) return;
+        $this->UpdateFormField('Discover','enabled',false);
         try {
+            if (trim($host)!=='') {
+                $this->UpdateFormField('GatewayName','caption','Shelly · '.trim($host));
+                $this->UpdateFormField('GatewayName','visible',true);
+                $this->UpdateFormField('Shelly','visible',false);
+                $this->FindDevices($selected,$host,$address);
+                return;
+            }
+            $this->UpdateFormField('Result','caption','Prüfe erreichbare Shellys …');
             $hosts=$this->candidates();
             $found=array_intersect($hosts,PerlaClient::reachable($hosts));
-            $this->UpdateFormField('Shelly','options',json_encode($this->gateways($found)));
-            if (!isset($found[$selected]) && $selected) $this->UpdateFormField('Shelly','value',0);
-            if (!$selected && count($found)===1) $this->UpdateFormField('Shelly','value',array_key_first($found));
-            $msg=count($found).' erreichbare Shellys mit GATT'.($found ? ' · Shelly wählen und BWT-Geräte suchen' : ' · Host unter Erweitert prüfen');
-        } catch (Throwable $e) { $msg=$e->getMessage(); }
-        $this->UpdateFormField('Result','caption',$msg);
+            if (!$found) {
+                $this->UpdateFormField('Result','caption','Kein Shelly mit GATT erreichbar. Host unter Erweitert prüfen.');
+                return;
+            }
+            $options=$this->gateways($found);
+            $single=count($found)===1;
+            $id=$single ? array_key_first($found) : (isset($found[$selected]) ? $selected : 0);
+            $this->UpdateFormField('Shelly','options',json_encode($options));
+            $this->UpdateFormField('Shelly','value',$id);
+            $this->UpdateFormField('Shelly','visible',!$single);
+            $this->UpdateFormField('GatewayName','visible',$single);
+            if (!$single && !$id) {
+                $this->UpdateFormField('Result','caption','Shelly auswählen. Die AQA-Suche startet anschließend automatisch.');
+                return;
+            }
+            if ($single) $this->UpdateFormField('GatewayName','caption','Shelly · '.$options[1]['caption']);
+            $this->FindDevices($id,'',$address);
+        } catch (Throwable $e) {
+            $this->UpdateFormField('Result','caption',$e->getMessage());
+        } finally {
+            IPS_SemaphoreLeave($lock);
+            $this->UpdateFormField('Discover','enabled',true);
+        }
+    }
+
+    public function ChooseShelly(int $selected,string $host,string $address): void
+    {
+        $lock='BWTPDiscover'.$this->InstanceID;
+        if (!IPS_SemaphoreEnter($lock,0)) return;
+        try {
+            $this->FindDevices($selected,$host,$address);
+        } finally {
+            IPS_SemaphoreLeave($lock);
+        }
+    }
+
+    private function searchAqa(PerlaClient $client): array
+    {
+        $reason='Keine AQA in Reichweite';
+        for ($attempt=1;$attempt<=3;$attempt++) {
+            if ($attempt>1) {
+                $this->UpdateFormField('Result','caption',"Suche AQA-Geräte · Versuch $attempt von 3 …");
+                usleep(750000*$attempt);
+            }
+            try {
+                $devices=$client->scan();
+                if ($devices) return $devices;
+                $reason='Keine AQA in Reichweite';
+            } catch (RuntimeException $e) {
+                $reason=$e->getMessage();
+                if ($reason==='WebSocket abgelehnt') throw $e;
+            }
+            $this->SendDebug('AQA-Suche',"Versuch $attempt – $reason",0);
+        }
+        throw new RuntimeException($reason.' (3 Versuche). Bluetooth-Verbindung der App und Reichweite prüfen.');
     }
 
     public function FindDevices(int $selected,string $host,string $address): void
     {
+        $key='BWTP'.$this->InstanceID;
+        if (!IPS_SemaphoreEnter($key,5000)) {
+            $this->UpdateFormField('Result','caption','Abfrage läuft. Bitte gleich erneut suchen.');
+            return;
+        }
         try {
             $target=trim($host) ?: $this->host($selected);
             if (!$target) throw new RuntimeException('Bitte zuerst einen Shelly auswählen');
+            $this->UpdateFormField('Result','caption','Suche AQA-Geräte …');
             $client=new PerlaClient($target);
-            $client->check();
-            $found=$client->scan();
+            if (trim($host)!=='') $client->check();
+            $found=$this->searchAqa($client);
             uasort($found,fn($a,$b)=>$b['rssi']<=>$a['rssi']);
-            $this->UpdateFormField('Address','options',json_encode($this->devices($found,$address)));
-            if ($found && $address && !isset($found[strtolower($address)])) $this->UpdateFormField('Address','value','');
-            if (count($found)===1 && !$address) $this->UpdateFormField('Address','value',array_key_first($found));
-            $msg=$found ? count($found).' BWT-Gerät(e) gefunden · Auswahl prüfen und übernehmen' : 'Keine AQA gefunden';
-        } catch (Throwable $e) { $msg=$e->getMessage(); }
+            $options=$this->devices($found,$address);
+            $single=count($found)===1;
+            $addr=$single ? array_key_first($found) : (isset($found[strtolower($address)]) ? strtolower($address) : '');
+            $this->UpdateFormField('Address','options',json_encode($options));
+            $this->UpdateFormField('Address','value',$addr);
+            $this->UpdateFormField('Address','visible',!$single);
+            $this->UpdateFormField('DeviceName','visible',$single);
+            if ($single) {
+                $this->UpdateFormField('DeviceName','caption','AQA · '.$options[1]['caption']);
+                $msg=$addr===$this->address() && $selected===$this->ReadPropertyInteger('Shelly') && $host===$this->ReadPropertyString('Host')
+                    ? 'Gespeicherte Geräte gefunden.' : 'Geräte gefunden. Bitte übernehmen.';
+            } else {
+                $msg='AQA-Gerät auswählen und übernehmen.';
+            }
+        } catch (Throwable $e) {
+            $msg=$e->getMessage();
+        } finally {
+            IPS_SemaphoreLeave($key);
+        }
         $this->UpdateFormField('Result','caption',$msg);
     }
 

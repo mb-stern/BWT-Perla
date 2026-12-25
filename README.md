@@ -18,9 +18,9 @@ Das Modul liest eine BWT AQA Perla per Bluetooth über einen Shelly im Heimnetz.
 
 1. In der Symcon-Modulverwaltung die Git-Adresse `https://github.com/mb-stern/BWT-Perla.git` hinzufügen. Für die laufende Entwicklung den Branch `development` auswählen.
 2. Im Objektbaum eine Instanz **BWT Perla** anlegen. Pro Anlage eine Instanz verwenden.
-3. **Erreichbare Shellys suchen** anklicken. Das Modul prüft die aus Symcon ermittelten Hosts parallel über cURL. Nur Geräte, die alle sechs benötigten BLE.Client-Methoden melden, erscheinen in der Trefferliste. Ohne ermittelbaren Host kann unter **Erweitert** ein Hostname oder eine IPv4-Adresse hinterlegt werden. Dieser Eintrag hat Vorrang.
-4. Einen Shelly auswählen und **AQA-Geräte suchen** anklicken. Die Auswahl muss vorher nicht gespeichert werden. Der aktive Scan dauert 3,5 Sekunden. Die Liste zeigt passende Bluetooth-Kandidaten mit Name, Signalstärke und Adresse, nach Empfangsstärke sortiert. Die abschließende Protokollprüfung erfolgt beim ersten Lesen.
-5. Das gewünschte AQA-Gerät auswählen. Bei einer neuen Instanz wird ein einzelner Treffer vorgeschlagen. Vor dem Übernehmen beide Auswahlen prüfen. Eine erfolglose Suche ändert die gespeicherte Konfiguration nicht, solange keine Änderungen übernommen werden.
+3. **Geräte suchen** anklicken. Symcon prüft die ermittelten Shelly-Hosts parallel per cURL. Bei einem erreichbaren Shelly mit allen sechs GATT-Methoden startet die Bluetooth-Suche sofort. Bei mehreren Treffern den passenden Shelly wählen. Ein manueller Host unter **Erweitert** hat Vorrang.
+4. Ein eindeutiger AQA-Treffer erscheint direkt mit Namen und Signalstärke. Nur bei mehreren Treffern muss ein Gerät aus der Liste ausgewählt werden. Beim erneuten Suchen die vorgeschlagene Zuordnung vor dem Speichern prüfen.
+5. Ein Scan dauert etwa 3,5 Sekunden. Bei einem leeren Scan oder einer vorübergehenden Störung versucht das Modul es bis zu zweimal erneut. Die Einzelversuche stehen im Debug der Instanz. Bei mehreren Geräten wird nach Signalstärke sortiert. Die endgültige Protokollprüfung folgt beim ersten Abruf.
 6. **Übernehmen**. Der erste automatische Abruf startet nach etwa fünf Sekunden. Danach gilt das Intervall in Minuten (Standard 15, 0 deaktiviert automatische Abrufe und Wiederholungen). **Jetzt aktualisieren** funktioniert auch im manuellen Modus.
 7. Die Instanz in der Kachelvisualisierung anzeigen. Die Kachel nutzt die Farben und Schriftgrößen der Visualisierung. Details und Nachfüllprotokoll lassen sich ausklappen.
 

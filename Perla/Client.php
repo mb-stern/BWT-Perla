@@ -102,15 +102,22 @@ final class PerlaClient
             $len = strlen($msg);
             fwrite($s, "\x81".($len<126 ? chr(128+$len) : "\xfe".pack('n',$len)).$mask.($msg ^ str_repeat($mask, 40)));
             $found = [];
+            $scanId = null;
             $end = microtime(true)+5;
             while (microtime(true)<$end) {
+                $read=[$s];
+                $write=$except=null;
+                $remaining=max(1,(int)(($end-microtime(true))*1000000));
+                if (!stream_select($read,$write,$except,intdiv($remaining,1000000),$remaining%1000000)) break;
                 $h = self::bytes($s,2);
                 $len = ord($h[1]) & 127;
                 if ($len===126) $len = unpack('n',self::bytes($s,2))[1];
                 if ($len===127) throw new RuntimeException('Scanpaket zu groß');
                 $packet = json_decode(self::bytes($s,$len),true);
+                $scanId=$packet['result']['scan_id'] ?? $scanId;
                 if (isset($packet['error'])) throw new RuntimeException($packet['error']['message']);
                 foreach ($packet['params']['events'] ?? [] as $e) {
+                    if ($scanId!==null && ($e['scan_id'] ?? null)!==$scanId) continue;
                     if ($e['event']==='client_scan_ended') return $found;
                     if ($e['event']!=='client_scan_result') continue;
                     $r = $e['result'];
@@ -122,6 +129,9 @@ final class PerlaClient
                 }
             }
             return $found;
+        } catch (RuntimeException $e) {
+            if (!empty($found) && $e->getMessage()==='Scan unterbrochen') return $found;
+            throw $e;
         } finally {
             fclose($s);
         }
