@@ -33,6 +33,7 @@ class BWTPerla extends IPSModuleStrict
         $this->RegisterPropertyBoolean('Manage',false);
         $this->RegisterPropertyInteger('MinPercent',20);
         $this->RegisterPropertyInteger('MinDays',14);
+        $this->RegisterAttributeString('Names','{}');
         $this->RegisterAttributeString('Ledger','{}');
         $this->RegisterAttributeString('Device','');
         $this->RegisterAttributeString('Saved','{}');
@@ -91,31 +92,99 @@ class BWTPerla extends IPSModuleStrict
         return new PerlaClient($host);
     }
 
-    public function GetConfigurationForm(): string
+    private function candidates(): array
     {
-        $choices=[['caption'=>'Manuelle Adresse','value'=>0]];
+        $hosts=[];
         foreach (IPS_GetInstanceList() as $id) {
             $info=IPS_GetInstance($id)['ModuleInfo'];
             if (!str_contains(strtolower($info['ModuleName']),'shelly')) continue;
             $host=$this->host($id);
-            $choices[]=['caption'=>IPS_GetLocation($id).' · '.($host ?: 'Host ergänzen').' (#'.$id.')','value'=>$id];
+            if ($host!=='') $hosts[$id]=$host;
         }
+        return $hosts;
+    }
+
+    private function gateways(array $hosts): array
+    {
+        $options=[['caption'=>'Shelly auswählen','value'=>0]];
+        
+        foreach ($hosts as $id=>$host) {
+            $name=IPS_InstanceExists($id) ? IPS_GetName($id) : 'Unbekannt';
+            $options[]=['caption'=>$name.' (#'.$id.')'.($host==='' ? ' · ungeprüft' : ''),'value'=>$id];
+        }
+        return $options;
+    }
+
+    private function devices(array $found,string $selected): array
+    {
+        $names=json_decode($this->ReadAttributeString('Names'),true);
+        $options=[['caption'=>'AQA auswählen','value'=>'']];
+        foreach ($found as $addr=>$r) {
+            $names[$addr]=($r['local_name'] ?? '') ?: ($names[$addr] ?? 'BWT');
+            $options[]=['caption'=>$names[$addr].' · '.$r['rssi'].' dBm · '.$addr,'value'=>$addr];
+        }
+        if ($selected!=='' && !$found) {
+            $options[]=['caption'=>($names[strtolower($selected)] ?? 'BWT').' · '.$selected.' (gespeichert)','value'=>$selected];
+        }
+        if ($found) $this->WriteAttributeString('Names',json_encode($names,JSON_INVALID_UTF8_SUBSTITUTE));
+        return $options;
+    }
+
+    public function GetConfigurationForm(): string
+    {
+        $id=$this->ReadPropertyInteger('Shelly');
         $items=[
-            ['type'=>'Select','name'=>'Shelly','caption'=>'Eingerichteter Shelly','options'=>$choices],
-            ['type'=>'ValidationTextBox','name'=>'Host','caption'=>'Optionaler Host oder IPv4 (hat Vorrang)'],
-            ['type'=>'Label','caption'=>'Shelly übernehmen, dann unten prüfen und suchen.'],
-            ['type'=>'ValidationTextBox','name'=>'Address','caption'=>'Bluetooth-Adresse (je Gerät eigenes Protokoll)'],
+            ['type'=>'Button','caption'=>'Erreichbare Shellys suchen','onClick'=>'BWTP_FindShellys($id, $Shelly);'],
+            ['type'=>'Select','name'=>'Shelly','caption'=>'Shelly','width'=>'100%','options'=>$this->gateways($id ? [$id=>$this->host($id)] : [])],
+            ['type'=>'Button','caption'=>'AQA-Geräte suchen','onClick'=>'BWTP_FindDevices($id, $Shelly, $Host, $Address);'],
+            ['type'=>'Select','name'=>'Address','caption'=>'AQA-Gerät','width'=>'100%','options'=>$this->devices([],$this->ReadPropertyString('Address'))],
+            ['type'=>'Label','name'=>'Result','caption'=>$this->GetValue('Status')],
+            ['type'=>'ExpansionPanel','caption'=>'Erweitert','expanded'=>$this->ReadPropertyString('Host')!=='','items'=>[
+                ['type'=>'ValidationTextBox','name'=>'Host','caption'=>'Host oder IPv4 (hat Vorrang)'],
+            ]],
             ['type'=>'NumberSpinner','name'=>'Minutes','caption'=>'Minuten (0 = manuell)','minimum'=>0,'maximum'=>1440],
             ['type'=>'NumberSpinner','name'=>'MinPercent','caption'=>'Salzwarnung ab (%)','minimum'=>0,'maximum'=>100],
             ['type'=>'NumberSpinner','name'=>'MinDays','caption'=>'Reichweitenwarnung ab (Tage)','minimum'=>0],
             ['type'=>'CheckBox','name'=>'Manage','caption'=>'Lokale Salzverwaltung aktivieren']
         ];
-        $actions=[];
-        foreach (['Check'=>'Shelly prüfen','Scan'=>'BWT suchen','Refresh'=>'Jetzt aktualisieren'] as $op=>$label) {
-            $actions[]=['type'=>'Button','caption'=>$label,'onClick'=>'BWTP_'.$op.'($id);'];
-        }
-        $actions[]=['type'=>'Label','name'=>'Result','caption'=>$this->GetValue('Status')];
+        $actions=[['type'=>'Button','caption'=>'Jetzt aktualisieren','onClick'=>'BWTP_UpdateNow($id);']];
         return json_encode(['elements'=>$items,'actions'=>$actions],JSON_THROW_ON_ERROR);
+    }
+
+    public function UpdateNow(): void
+    {
+        $this->Refresh();
+        $this->UpdateFormField('Result','caption',$this->GetValue('Status'));
+    }
+
+    public function FindShellys(int $selected): void
+    {
+        try {
+            $hosts=$this->candidates();
+            $found=array_intersect($hosts,PerlaClient::reachable($hosts));
+            $this->UpdateFormField('Shelly','options',json_encode($this->gateways($found)));
+            if (!isset($found[$selected]) && $selected) $this->UpdateFormField('Shelly','value',0);
+            if (!$selected && count($found)===1) $this->UpdateFormField('Shelly','value',array_key_first($found));
+            $msg=count($found).' erreichbare Shellys mit GATT'.($found ? ' · Shelly wählen und BWT-Geräte suchen' : ' · Host unter Erweitert prüfen');
+        } catch (Throwable $e) { $msg=$e->getMessage(); }
+        $this->UpdateFormField('Result','caption',$msg);
+    }
+
+    public function FindDevices(int $selected,string $host,string $address): void
+    {
+        try {
+            $target=trim($host) ?: $this->host($selected);
+            if (!$target) throw new RuntimeException('Bitte zuerst einen Shelly auswählen');
+            $client=new PerlaClient($target);
+            $client->check();
+            $found=$client->scan();
+            uasort($found,fn($a,$b)=>$b['rssi']<=>$a['rssi']);
+            $this->UpdateFormField('Address','options',json_encode($this->devices($found,$address)));
+            if ($found && $address && !isset($found[strtolower($address)])) $this->UpdateFormField('Address','value','');
+            if (count($found)===1 && !$address) $this->UpdateFormField('Address','value',array_key_first($found));
+            $msg=$found ? count($found).' BWT-Gerät(e) gefunden · Auswahl prüfen und übernehmen' : 'Keine AQA gefunden';
+        } catch (Throwable $e) { $msg=$e->getMessage(); }
+        $this->UpdateFormField('Result','caption',$msg);
     }
 
     public function Check(): void
@@ -127,14 +196,7 @@ class BWTPerla extends IPSModuleStrict
 
     public function Scan(): void
     {
-        try {
-            $found=$this->client()->scan();
-            $lines=[];
-            foreach ($found as $addr=>$r) $lines[]=($r['local_name'] ?? 'BWT').' · '.$addr.' · '.$r['rssi'].' dBm';
-            if (count($found)===1 && !$this->address()) $this->UpdateFormField('Address','value',array_key_first($found));
-            $msg=$lines ? implode("\n",$lines)."\nAdresse prüfen und übernehmen." : 'Keine BWT gefunden';
-        } catch (Throwable $e) { $msg=$e->getMessage(); }
-        $this->UpdateFormField('Result','caption',$msg);
+        $this->FindDevices($this->ReadPropertyInteger('Shelly'),$this->ReadPropertyString('Host'),$this->address());
     }
 
     private function ledger(): array
@@ -252,4 +314,3 @@ class BWTPerla extends IPSModuleStrict
         return str_replace('/*INITIAL*/[]',$this->payload(),file_get_contents(__DIR__.'/module.html'));
     }
 }
-

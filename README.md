@@ -11,16 +11,16 @@ Das Modul liest eine BWT AQA Perla per Bluetooth über einen Shelly im Heimnetz.
 - IP-Symcon ab 8.1 mit HTML-SDK. Der Symcon-Server muss den Shelly auf Port 80 erreichen und dessen Namen auflösen können. Alternativ eine IPv4-Adresse angeben.
 - Shelly mit BLE-GATT-Client in Bluetooth-Reichweite. Getestet mit einem Pro 1PM unter 2.3.0-beta1 und einer AQA Perla mit Firmware 2.21. Bluetooth allein garantiert keine GATT-Unterstützung.
 - Derzeit nur lokales HTTP ohne Authentifizierung in einem vertrauenswürdigen Netz. Bei HTTP 401 den Zugriffsschutz beibehalten. Die aktuelle Version unterstützt diesen Anschluss noch nicht.
-- Der PHP-Abruf einschließlich Scan, Verbindungsaufbau, GATT-Erkennung, Messwerten und Trennung wurde an echter Hardware geprüft. Die Inbetriebnahme der Instanz und Kachel in der Symcon-Konsole steht noch aus.
+- Der PHP-Abruf einschließlich Scan, Verbindungsaufbau, GATT-Erkennung, Messwerten und Trennung wurde an echter Hardware geprüft. Der erste automatische Abruf in Symcon 10.0 war erfolgreich.
 - **Grenzen** – Wasserverbrauch und Stromunterbrechungen sind noch nicht datierbar. Regenerationen und Reichweite werden aus beobachteten Änderungen geschätzt. Die lokale Salzverwaltung ändert keine Geräteeinstellungen.
 
 ## Installation und erster Abruf
 
 1. In der Symcon-Modulverwaltung die Git-Adresse `https://github.com/mb-stern/BWT-Perla.git` hinzufügen. Für die laufende Entwicklung den Branch `development` auswählen.
 2. Im Objektbaum eine Instanz **BWT Perla** anlegen. Pro Anlage eine Instanz verwenden.
-3. Unter **Eingerichteter Shelly** die vorhandene Instanz anhand ihres Pfads und ihrer ID wählen. Das Modul durchsucht dafür die in Symcon angelegten Shelly-Instanzen. Es versucht Host, IP oder einen als Hostnamen geeigneten MQTT-Topic zu übernehmen. Ein manuell eingetragener Host hat Vorrang. Keine URL und keinen Port eingeben.
-4. **Übernehmen** und **Shelly prüfen** anklicken. Der Test prüft die tatsächlich angebotenen RPC-Methoden. Er ändert keine Konfiguration. Auch bei ausgeschaltetem BLE-RPC-Server kann der GATT-Client funktionieren.
-5. **BWT suchen** startet einen aktiven Scan für 3,5 Sekunden. Ein einzelner Treffer wird bei leerem Feld vorgeschlagen. Bei mehreren Treffern die gewünschte Adresse im Format `xx:xx:xx:xx:xx:xx` aus der Ergebnisliste übernehmen. Die endgültige Protokollprüfung erfolgt beim Lesen.
+3. **Erreichbare Shellys suchen** anklicken. Das Modul prüft die aus Symcon ermittelten Hosts parallel über cURL. Nur Geräte, die alle sechs benötigten BLE.Client-Methoden melden, erscheinen in der Trefferliste. Ohne ermittelbaren Host kann unter **Erweitert** ein Hostname oder eine IPv4-Adresse hinterlegt werden. Dieser Eintrag hat Vorrang.
+4. Einen Shelly auswählen und **AQA-Geräte suchen** anklicken. Die Auswahl muss vorher nicht gespeichert werden. Der aktive Scan dauert 3,5 Sekunden. Die Liste zeigt passende Bluetooth-Kandidaten mit Name, Signalstärke und Adresse, nach Empfangsstärke sortiert. Die abschließende Protokollprüfung erfolgt beim ersten Lesen.
+5. Das gewünschte AQA-Gerät auswählen. Bei einer neuen Instanz wird ein einzelner Treffer vorgeschlagen. Vor dem Übernehmen beide Auswahlen prüfen. Eine erfolglose Suche ändert die gespeicherte Konfiguration nicht, solange keine Änderungen übernommen werden.
 6. **Übernehmen**. Der erste automatische Abruf startet nach etwa fünf Sekunden. Danach gilt das Intervall in Minuten (Standard 15, 0 deaktiviert automatische Abrufe und Wiederholungen). **Jetzt aktualisieren** funktioniert auch im manuellen Modus.
 7. Die Instanz in der Kachelvisualisierung anzeigen. Die Kachel nutzt die Farben und Schriftgrößen der Visualisierung. Details und Nachfüllprotokoll lassen sich ausklappen.
 
@@ -74,7 +74,7 @@ Der Referenzablauf für die Historie benötigt Befehle über E2 und Benachrichti
 
 ## Diagnose
 
-Bei Fehlern folgt nach einer, drei und anschließend 15 Minuten ein neuer Versuch, spätestens zum regulären Intervall. Bei belegter Verbindung die BWT-App schließen. Falls die Suche leer bleibt, die Reichweite prüfen oder die bekannte Bluetooth-Adresse direkt eintragen. Bei Problemen mit Namensauflösung eine reservierte IPv4-Adresse verwenden.
+Bei Fehlern folgt nach einer, drei und anschließend 15 Minuten ein neuer Versuch, spätestens zum regulären Intervall. Bei belegter Verbindung die BWT-App schließen. Falls die Suche leer bleibt, die Reichweite prüfen und die Suche wiederholen. Bei Problemen mit Namensauflösung eine reservierte IPv4-Adresse verwenden.
 
 Dieses PHP-Skript lässt sich zur Diagnose in Symcon einfügen. Den Platzhalter durch den lokalen Hostnamen ersetzen. Es liest nur die verfügbaren Methoden und muss nicht auf dem Shelly installiert werden.
 

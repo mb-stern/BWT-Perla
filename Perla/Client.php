@@ -28,10 +28,40 @@ final class PerlaClient
         return $data;
     }
 
+    private const REQUIRED = ['Connect','Disconnect','ListConnections','Read','Discover','Scan'];
+
+    public static function reachable(array $hosts): array
+    {
+        $multi=curl_multi_init();
+        $requests=[];
+        foreach (array_unique($hosts) as $host) {
+            if (!preg_match('/^[a-z0-9][a-z0-9.-]*$/iD',$host)) continue;
+            $ch=curl_init("http://$host/rpc/Shelly.ListMethods");
+            curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT_MS=>4000,
+                CURLOPT_CONNECTTIMEOUT_MS=>2500,CURLOPT_NOSIGNAL=>true,CURLOPT_PROXY=>'']);
+            curl_multi_add_handle($multi,$ch);
+            $requests[$host]=$ch;
+        }
+        do {
+            $status=curl_multi_exec($multi,$running);
+            if ($running && curl_multi_select($multi,0.2)===-1) usleep(10000);
+        } while ($running && $status===CURLM_OK);
+        $ok=[];
+        $required=array_map(fn($name)=>'BLE.Client.'.$name,self::REQUIRED);
+        foreach ($requests as $host=>$ch) {
+            $methods=json_decode((string)curl_multi_getcontent($ch),true)['methods'] ?? [];
+            if (curl_getinfo($ch,CURLINFO_HTTP_CODE)===200 && is_array($methods) && !array_diff($required,$methods)) {
+                $ok[]=$host;
+            }
+            curl_multi_remove_handle($multi,$ch);
+        }
+        return $ok;
+    }
+
     public function check(): string
     {
         $list = $this->rpc('Shelly.ListMethods')['methods'];
-        foreach (['Connect','Disconnect','ListConnections','Read','Discover','Scan'] as $name) {
+        foreach (self::REQUIRED as $name) {
             if (!in_array('BLE.Client.'.$name, $list, true)) {
                 throw new RuntimeException('GATT fehlt – BLE.Client.'.$name);
             }
