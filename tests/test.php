@@ -25,6 +25,16 @@ $v=PerlaClient::decode(hex2bin('84560200bd020106bc0734001202155400000000'));
 verify($v['Salt']===38.305 && $v['Level']===73.7 && $v['Capacity']===52 && !$v['Alarm']);
 verify($v['Firmware']==='2.21' && $v['Dose']===1.98);
 try { PerlaClient::decode(''); verify(false); } catch(RuntimeException $e) {verify(str_contains($e->getMessage(),'Status'));}
+const VARIABLE_PRESENTATION_VALUE_PRESENTATION='value';
+const VARIABLE_PRESENTATION_DATE_TIME='date';
+const VARIABLE_TEMPLATE_DATE_TIME_WITH_SECONDS='timestamp';
+$view=new ReflectionMethod(BWTPerla::class,'presentation');
+foreach (['Salt'=>' kg','Level'=>' %','Today'=>' l','RSSI'=>' dBm','Days'=>' Tage'] as $ident=>$unit) {
+    $config=$view->invoke(null,$ident);
+    verify($config['PRESENTATION']==='value' && $config['SUFFIX']===$unit);
+    verify(json_decode($config['INTERVALS'],true)[0]['ConstantValue']==='–');
+}
+verify($view->invoke(null,'Updated')['PRESENTATION']==='date');
 $m=new BWTPerla();
 $m->vars=$v;
 $method=new ReflectionMethod($m,'account');

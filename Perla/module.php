@@ -5,23 +5,61 @@ require_once __DIR__.'/Client.php';
 class BWTPerla extends IPSModuleStrict
 {
     private const FIELDS = [
-        'Salt'=>['Float','Salzvorrat Gerät (kg)'], 'Level'=>['Float','Füllstand berechnet (%)'],
-        'Capacity'=>['Integer','Maximale Kapazität (kg)'], 'Dose'=>['Float','Salz je Regeneration (kg)'],
+        'Salt'=>['Float','Salzvorrat Gerät'], 'Level'=>['Float','Füllstand berechnet'],
+        'Capacity'=>['Integer','Maximale Kapazität'], 'Dose'=>['Float','Salz je Regeneration'],
         'Alarm'=>['Boolean','Salzalarm Gerät'], 'Low'=>['Boolean','Salzmangel berechnet'],
-        'Days'=>['Integer','Reichweite geschätzt (Tage)'], 'Short'=>['Boolean','Geringe Reichweite berechnet'],
-        'Today'=>['Integer','Wasser heute (l)'], 'Yesterday'=>['Integer','Wasser gestern (l)'],
-        'Week'=>['Integer','Wasser letzte sieben Tage (l)'], 'Average'=>['Float','Tagesmittel (l)'],
+        'Days'=>['Integer','Reichweite geschätzt'], 'Short'=>['Boolean','Geringe Reichweite berechnet'],
+        'Today'=>['Integer','Wasser heute'], 'Yesterday'=>['Integer','Wasser gestern'],
+        'Week'=>['Integer','Wasser letzte sieben Tage'], 'Average'=>['Float','Tagesmittel'],
         'Cycles'=>['Integer','Regenerationen geschätzt seit Einrichtung'],
-        'LastCycle'=>['Integer','Letzte Regeneration erkannt','~UnixTimestamp'],
+        'LastCycle'=>['Integer','Letzte Regeneration erkannt'],
         'Cuts'=>['Integer','Stromunterbrechungen'],
         'Firmware'=>['String','Firmware'], 'Radio'=>['String','Bluetooth-Firmware'],
-        'RSSI'=>['Integer','Letztes Bluetooth-Signal (dBm)'], 'Status'=>['String','Kommunikationsstatus'],
-        'Offline'=>['Boolean','Kommunikation gestört'], 'Updated'=>['Integer','Letzter Erfolg','~UnixTimestamp'],
-        'Local'=>['Float','Lokaler Salzvorrat berechnet (kg)'], 'History'=>['String','Lokales Salzprotokoll'],
-        'Annual'=>['Float','Salzverbrauch laufendes Jahr geschätzt (kg)'],
-        'Years'=>['String','Jahresverbrauch geschätzt (kg)'], 'DayIndex'=>['Integer','Tagesindex'],
+        'RSSI'=>['Integer','Letztes Bluetooth-Signal'], 'Status'=>['String','Kommunikationsstatus'],
+        'Offline'=>['Boolean','Kommunikation gestört'], 'Updated'=>['Integer','Letzter Erfolg'],
+        'Local'=>['Float','Lokaler Salzvorrat berechnet'], 'History'=>['String','Lokales Salzprotokoll'],
+        'Annual'=>['Float','Salzverbrauch laufendes Jahr geschätzt'],
+        'Years'=>['String','Jahresverbrauch geschätzt'], 'DayIndex'=>['Integer','Tagesindex'],
         'QuarterIndex'=>['Integer','Viertelstundenindex'], 'Details'=>['String','Bluetooth-JSON']
     ];
+
+    // Einheit, Nachkommastellen und Rohwert für fehlende Messungen.
+    private const UNITS = [
+        'Salt'=>['kg',3,-1],
+        'Level'=>['%',1,-1],
+        'Capacity'=>['kg',0,-1],
+        'Dose'=>['kg',3,-1],
+        'Days'=>['Tage',0,-1],
+        'Today'=>['l',0,-1],
+        'Yesterday'=>['l',0,-1],
+        'Week'=>['l',0,-1],
+        'Average'=>['l',1,-1],
+        'RSSI'=>['dBm',0,0],
+        'Local'=>['kg',3,-1],
+        'Annual'=>['kg',3,-1],
+        'Cuts'=>['',0,-1],
+    ];
+
+    private static function presentation(string $id): array
+    {
+        if (in_array($id,['LastCycle','Updated'],true)) {
+            return ['PRESENTATION'=>VARIABLE_PRESENTATION_DATE_TIME,
+                    'TEMPLATE'=>VARIABLE_TEMPLATE_DATE_TIME_WITH_SECONDS];
+        }
+        $view=['PRESENTATION'=>VARIABLE_PRESENTATION_VALUE_PRESENTATION];
+        if (!isset(self::UNITS[$id])) return $view;
+        [$unit,$digits,$missing]=self::UNITS[$id];
+        return $view+[
+            'SUFFIX'=>$unit==='' ? '' : ' '.$unit,
+            'DIGITS'=>$digits,
+            'INTERVALS_ACTIVE'=>true,
+            'INTERVALS'=>json_encode([[
+                'IntervalMinValue'=>$missing,'IntervalMaxValue'=>$missing,
+                'ConstantActive'=>true,'ConstantValue'=>'–',
+                'SuffixActive'=>true,'SuffixValue'=>'','ConversionFactor'=>1
+            ]],JSON_THROW_ON_ERROR)
+        ];
+    }
 
     public function Create(): void
     {
@@ -47,7 +85,13 @@ class BWTPerla extends IPSModuleStrict
         parent::ApplyChanges();
         $pos=0;
         foreach (self::FIELDS as $id=>[$type,$name]) {
-            $this->{'RegisterVariable'.$type}($id,$name,self::FIELDS[$id][2] ?? '',++$pos);
+            $this->{'RegisterVariable'.$type}($id,$name,self::presentation($id),++$pos);
+            $variable=$this->GetIDForIdent($id);
+            // Nur frühere Standardnamen anpassen. Eigene Namen bleiben erhalten.
+            $unit=$id==='Years' ? 'kg' : (self::UNITS[$id][0] ?? '');
+            if ($unit!=='' && IPS_GetName($variable)===$name.' ('.$unit.')') {
+                IPS_SetName($variable,$name);
+            }
         }
         $addr = $this->address();
         if ($this->ReadAttributeString('Device')!==$addr || !$this->GetValue('Updated')) {
@@ -143,8 +187,8 @@ class BWTPerla extends IPSModuleStrict
                 ['type'=>'ValidationTextBox','name'=>'Host','caption'=>'Host oder IPv4 (hat Vorrang)'],
             ]],
             ['type'=>'NumberSpinner','name'=>'Minutes','caption'=>'Minuten (0 = manuell)','minimum'=>0,'maximum'=>1440],
-            ['type'=>'NumberSpinner','name'=>'MinPercent','caption'=>'Salzwarnung ab (%)','minimum'=>0,'maximum'=>100],
-            ['type'=>'NumberSpinner','name'=>'MinDays','caption'=>'Reichweitenwarnung ab (Tage)','minimum'=>0],
+            ['type'=>'NumberSpinner','name'=>'MinPercent','caption'=>'Salzwarnung ab','minimum'=>0,'maximum'=>100],
+            ['type'=>'NumberSpinner','name'=>'MinDays','caption'=>'Reichweitenwarnung ab','minimum'=>0],
             ['type'=>'CheckBox','name'=>'Manage','caption'=>'Lokale Salzverwaltung aktivieren']
         ];
         $actions=[['type'=>'Button','caption'=>'Jetzt aktualisieren','onClick'=>'BWTP_UpdateNow($id);']];
