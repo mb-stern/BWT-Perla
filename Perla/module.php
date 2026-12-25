@@ -40,9 +40,15 @@ class BWTPerla extends IPSModuleStrict
         'Cuts'=>['',0,-1],
     ];
 
-    private static function presentation(string $id): array
+    private static function presentation(string $id,bool $known=true): array
     {
         if (in_array($id,['LastCycle','Updated'],true)) {
+            if (!$known) return [
+                'PRESENTATION'=>VARIABLE_PRESENTATION_VALUE_PRESENTATION,
+                'INTERVALS_ACTIVE'=>true,
+                'INTERVALS'=>json_encode([['IntervalMinValue'=>0,'IntervalMaxValue'=>0,
+                    'ConstantActive'=>true,'ConstantValue'=>'–','ConversionFactor'=>1]])
+            ];
             return ['PRESENTATION'=>VARIABLE_PRESENTATION_DATE_TIME,
                     'TEMPLATE'=>VARIABLE_TEMPLATE_DATE_TIME_WITH_SECONDS];
         }
@@ -109,11 +115,20 @@ class BWTPerla extends IPSModuleStrict
             $this->SetValue('Offline',true);
             $this->SetValue('Status','Noch keine Messung');
         }
+        foreach (['LastCycle','Updated'] as $id) {
+            if (!$this->GetValue($id)) $this->dateView($id,false);
+        }
         $ready = $addr!=='' && ($this->ReadPropertyInteger('Shelly') || $this->ReadPropertyString('Host')!=='');
         if ($this->GetValue("Updated") > 0 && $this->ledger()) $this->balance($this->ledger());
         $this->SetStatus($ready ? 102 : 104);
         $this->SetTimerInterval('Poll',$ready && $this->interval() ? 5000 : 0);
         $this->publish();
+    }
+
+    private function dateView(string $id,bool $known): void
+    {
+        $position=array_search($id,array_keys(self::FIELDS),true)+1;
+        $this->RegisterVariableInteger($id,self::FIELDS[$id][1],self::presentation($id,$known),$position);
     }
 
     private function address(): string { return strtolower(trim($this->ReadPropertyString('Address'))); }
@@ -182,6 +197,8 @@ class BWTPerla extends IPSModuleStrict
         $gateways=$this->gateways($id ? [$id=>$this->host($id)] : []);
         $devices=$this->devices([],$address);
         $items=[
+            ['type'=>'Label','caption'=>'Auf dem Shelly ist kein Skript nötig. Die Firmware muss BLE.Client (GATT) unterstützen.'],
+            ['type'=>'Label','caption'=>'Eine Instanz pro AQA. Bei mehreren Treffern zuerst den Shelly und dann die AQA auswählen.'],
             ['type'=>'Button','name'=>'Discover','caption'=>'Geräte suchen','onClick'=>'BWTP_Discover($id, $Shelly, $Host, $Address);'],
             ['type'=>'Label','name'=>'GatewayName','caption'=>'Shelly · '.($host ?: ($gateways[1]['caption'] ?? 'Noch nicht gewählt'))],
             ['type'=>'Select','name'=>'Shelly','caption'=>'Shelly','width'=>'100%','visible'=>false,'options'=>$gateways,
@@ -349,6 +366,7 @@ class BWTPerla extends IPSModuleStrict
             $n=$v['Dose']>0 ? round($drop/$v['Dose']) : 0;
             if ($n>=1 && abs($drop-$n*$v['Dose'])<0.02) {
                 $a['cycles']+=(int)$n;
+                if (!$this->GetValue('LastCycle')) $this->dateView('LastCycle',true);
                 $this->SetValue('LastCycle',$now);
             }
         }
@@ -379,6 +397,13 @@ class BWTPerla extends IPSModuleStrict
     {
         $key='BWTP'.$this->InstanceID;
         if (!IPS_SemaphoreEnter($key,0)) return;
+        $gateway='BWTP.GATT.'.strtolower(trim($this->ReadPropertyString('Host')) ?: (string)$this->ReadPropertyInteger('Shelly'));
+        if (!IPS_SemaphoreEnter($gateway,0)) {
+            IPS_SemaphoreLeave($key);
+            $this->UpdateFormField('Result','caption','Shelly belegt. Bitte kurz warten.');
+            if ($this->interval()) $this->SetTimerInterval('Poll',20000+random_int(0,10000));
+            return;
+        }
         try {
             $c=$this->client();
             $addr=$this->address();
@@ -387,6 +412,7 @@ class BWTPerla extends IPSModuleStrict
             $v=$c->read($addr);
             foreach ($v as $id=>$value) $this->SetValue($id,$value);
             $this->account($v);
+            if (!$this->GetValue('Updated')) $this->dateView('Updated',true);
             $this->SetValue('Updated',time());
             $this->SetValue('Offline',false);
             $this->SetValue('Status','Abfrage erfolgreich · BLE getrennt');
@@ -399,9 +425,10 @@ class BWTPerla extends IPSModuleStrict
             $this->WriteAttributeInteger('Failures',$n);
             $this->SetTimerInterval('Poll',min($this->interval(),[0,60000,180000,900000][$n]));
         } finally {
+            IPS_SemaphoreLeave($gateway);
             IPS_SemaphoreLeave($key);
             $this->publish();
-
+            $this->UpdateFormField('Result','caption',$this->GetValue('Status'));
         }
     }
 

@@ -12,6 +12,9 @@ class IPSModuleStrict {
     public function SetValue($id,$v){$this->vars[$id]=$v;}
     public function GetValue($id){return $this->vars[$id] ?? null;}
     public function UpdateVisualizationValue($data){}
+    public function UpdateFormField($name,$field,$value){}
+    public function RegisterVariableInteger($id,$name,$view,$position){$this->views[$id]=$view;}
+    public array $views=[];
     public function WriteAttributeInteger($id,$v){}
     public function SetTimerInterval($id,$v){}
     public function SendDebug($a,$b,$c){echo $b;}
@@ -35,6 +38,7 @@ foreach (['Salt'=>' kg','Level'=>' %','Today'=>' l','RSSI'=>' dBm','Days'=>' Tag
     verify(json_decode($config['INTERVALS'],true)[0]['ConstantValue']==='–');
 }
 verify($view->invoke(null,'Updated')['PRESENTATION']==='date');
+verify($view->invoke(null,'LastCycle',false)['PRESENTATION']==='value');
 $m=new BWTPerla();
 $m->vars=$v;
 $method=new ReflectionMethod($m,'account');
@@ -50,6 +54,7 @@ $method->invoke($m,$v);
 $method->invoke($m,$v);
 verify($m->vars['Annual']===1.98 && $m->vars['Cycles']===1 && $m->vars['Local']===18.02);
 verify(count(json_decode($m->vars['History']))===3);
+verify($m->views['LastCycle']['PRESENTATION']==='date');
 echo "OK\n";
 if (in_array('--live',$argv,true)) {
     $live=new BWTPerla();
