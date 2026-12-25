@@ -1,29 +1,48 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/Client.php';
+require_once __DIR__.'/Archive.php';
 
 class BWTPerla extends IPSModuleStrict
 {
+    private const PREVIOUS_NAMES = [
+        'Regenerationen aktueller Gerätetag'=>'Regenerationen im undatierten Eintrag',
+        'Stromausfallkennzeichen aktueller Gerätetag'=>'Stromausfall im undatierten Eintrag',
+        'Stand der Gerätehistorie'=>'Stand der importierten Historie',
+        'Regenerationen in der Historie'=>'Regenerationen im Importzeitraum',
+        'Letzter Regenerationstag geschätzt'=>'Letzte Regeneration im Importzeitraum',
+        'Regenerationen im gespeicherten Verlauf'=>'Regenerationen geschätzt seit Einrichtung',
+        'Letzte Regeneration (Tag geschätzt)'=>'Letzte Regeneration erkannt',
+        'Gerätetage mit Stromunterbrechung'=>'Stromunterbrechungen',
+        'Wasser aktueller Gerätetag'=>'Wasser heute',
+        'Wasser vorheriger Gerätetag'=>'Wasser gestern',
+    ];
     private const FIELDS = [
         'Salt'=>['Float','Salzvorrat Gerät'], 'Level'=>['Float','Füllstand berechnet'],
         'DevicePercent'=>['Float','Füllstand laut BWT-App'], 'RawSalt'=>['Integer','Salzrohwert'],
+        'CycleSalt'=>['String','Salzvergleich bei erkannter Regeneration'],
         'SaltChanges'=>['String','Salzverlauf Gerät'],
+        'MinSalt'=>['Float','Niedrigster beobachteter Salzvorrat'],
+        'LastRise'=>['Float','Letzte Zunahme des Salzvorrats'],
         'LastDrop'=>['Float','Letzte Abnahme des Salzvorrats'],
+        'Loaded'=>['Integer','Gespeicherte Gerätetage'], 'TotalWater'=>['Integer','Wasser im gespeicherten Verlauf'],
+        'ArchiveStatus'=>['String','Archivimport'],
+        'HistoryStatus'=>['String','Historienstatus'],
         'Entries'=>['Integer','Historieneinträge Gerät'], 'EntryOffset'=>['Integer','Historie Offset'],
-        'EntryCycles'=>['Integer','Regenerationen im undatierten Eintrag'],
-        'EntryCut'=>['Integer','Stromausfall im undatierten Eintrag'],
+        'EntryCycles'=>['Integer','Regenerationen aktueller Gerätetag'],
+        'EntryCut'=>['Integer','Stromausfallkennzeichen aktueller Gerätetag'],
         'EntryCons'=>['Integer','Verbrauch im undatierten Eintrag (Rohwert)'],
-        'HistoryAt'=>['Integer','Stand der importierten Historie'],
-        'HistoryCycles'=>['Integer','Regenerationen im Importzeitraum'],
-        'HistoryLast'=>['Integer','Letzte Regeneration im Importzeitraum'],
+        'HistoryAt'=>['Integer','Stand der Gerätehistorie'],
+        'HistoryCycles'=>['Integer','Regenerationen in der Historie'],
+        'HistoryLast'=>['Integer','Letzter Regenerationstag geschätzt'],
         'Capacity'=>['Integer','Maximale Kapazität'], 'Dose'=>['Float','Salz je Regeneration'],
         'Alarm'=>['Boolean','Salzalarm Gerät'], 'Low'=>['Boolean','Salzmangel berechnet'],
         'Days'=>['Integer','Reichweite geschätzt'], 'Short'=>['Boolean','Geringe Reichweite berechnet'],
-        'Today'=>['Integer','Wasser heute'], 'Yesterday'=>['Integer','Wasser gestern'],
+        'Today'=>['Integer','Wasser aktueller Gerätetag'], 'Yesterday'=>['Integer','Wasser vorheriger Gerätetag'],
         'Week'=>['Integer','Wasser letzte sieben Tage'], 'Average'=>['Float','Tagesmittel'],
-        'Cycles'=>['Integer','Regenerationen geschätzt seit Einrichtung'],
-        'LastCycle'=>['Integer','Letzte Regeneration erkannt'],
-        'Cuts'=>['Integer','Stromunterbrechungen'],
+        'Cycles'=>['Integer','Regenerationen im gespeicherten Verlauf'],
+        'LastCycle'=>['Integer','Letzte Regeneration (Tag geschätzt)'],
+        'Cuts'=>['Integer','Gerätetage mit Stromunterbrechung'],
         'Firmware'=>['String','Firmware'], 'Radio'=>['String','Bluetooth-Firmware'],
         'RSSI'=>['Integer','Letztes Bluetooth-Signal'], 'Status'=>['String','Kommunikationsstatus'],
         'Offline'=>['Boolean','Kommunikation gestört'], 'Updated'=>['Integer','Letzter Erfolg'],
@@ -40,6 +59,7 @@ class BWTPerla extends IPSModuleStrict
         'Capacity'=>['kg',0,-1],
         'Dose'=>['kg',3,-1],
         'Days'=>['Tage',0,-1],
+        'TotalWater'=>['l',0,-1], 'Loaded'=>['',0,-1],
         'Today'=>['l',0,-1],
         'Yesterday'=>['l',0,-1],
         'Week'=>['l',0,-1],
@@ -48,6 +68,7 @@ class BWTPerla extends IPSModuleStrict
         'Local'=>['kg',3,-1],
         'Annual'=>['kg',3,-1],
         'DevicePercent'=>['%',1,-1],
+        'MinSalt'=>['kg',3,-1], 'LastRise'=>['kg',3,-1],
         'LastDrop'=>['kg',3,-1], 'RawSalt'=>['',0,-1], 'Entries'=>['',0,-1], 'EntryOffset'=>['',0,-1],
         'EntryCycles'=>['',0,-1], 'EntryCut'=>['',0,-1], 'EntryCons'=>['',0,-1],
         'HistoryCycles'=>['',0,-1], 'Cuts'=>['',0,-1],
@@ -91,6 +112,9 @@ class BWTPerla extends IPSModuleStrict
         $this->RegisterPropertyInteger('MinPercent',20);
         $this->RegisterPropertyInteger('MinDays',14);
         $this->RegisterAttributeString('Names','{}');
+        $this->RegisterAttributeString('ArchiveRequest','');
+        $this->RegisterAttributeString('Pending','{}');
+        $this->RegisterAttributeString('Backfill','');
         $this->RegisterAttributeString('Ledger','{}');
         $this->RegisterAttributeString('Device','');
         $this->RegisterAttributeString('Saved','{}');
@@ -108,9 +132,16 @@ class BWTPerla extends IPSModuleStrict
             $variable=$this->GetIDForIdent($id);
             // Nur frühere Standardnamen anpassen. Eigene Namen bleiben erhalten.
             $unit=$id==='Years' ? 'kg' : (self::UNITS[$id][0] ?? '');
-            if ($unit!=='' && IPS_GetName($variable)===$name.' ('.$unit.')') {
+            if ((isset(self::PREVIOUS_NAMES[$name]) && IPS_GetName($variable)===self::PREVIOUS_NAMES[$name]) ||
+                ($unit!=='' && IPS_GetName($variable)===$name.' ('.$unit.')')) {
                 IPS_SetName($variable,$name);
             }
+        }
+        if ($this->GetValue('HistoryStatus')==='') {
+            $this->SetValue('MinSalt',-1.0);
+            $this->SetValue('LastRise',-1.0);
+            $this->SetValue('TotalWater',-1);
+            $this->SetValue('Loaded',0);
         }
         if ($this->GetValue('SaltChanges')==='') {
             foreach (['RawSalt','Entries','EntryOffset','EntryCycles','EntryCut','EntryCons','HistoryCycles'] as $id) $this->SetValue($id,-1);
@@ -120,6 +151,8 @@ class BWTPerla extends IPSModuleStrict
         $addr = $this->address();
         if ($this->ReadAttributeString('Device')!==$addr || !$this->GetValue('Updated')) {
             if ($this->ReadAttributeString('Device')!==$addr) {
+                $this->WriteAttributeString('Backfill','');
+                $this->WriteAttributeString('ArchiveRequest','');
                 $saved=json_decode($this->ReadAttributeString('Saved'),true);
                 $saved[$this->ReadAttributeString('Device')]=$this->ReadAttributeString('Ledger');
                 $this->WriteAttributeString('Saved',json_encode($saved));
@@ -139,7 +172,7 @@ class BWTPerla extends IPSModuleStrict
         $ready = $addr!=='' && ($this->ReadPropertyInteger('Shelly') || $this->ReadPropertyString('Host')!=='');
         if ($this->GetValue("Updated") > 0 && $this->ledger()) $this->balance($this->ledger());
         $this->SetStatus($ready ? 102 : 104);
-        $this->SetTimerInterval('Poll',$ready && $this->interval() ? 5000 : 0);
+        $this->SetTimerInterval('Poll',$ready && ($this->interval() || $this->loading()) ? 5000 : 0);
         $this->publish();
     }
 
@@ -233,7 +266,15 @@ class BWTPerla extends IPSModuleStrict
             ['type'=>'CheckBox','name'=>'Manage','caption'=>'Lokale Salzverwaltung aktivieren']
         ];
         $actions=[['type'=>'Button','caption'=>'Jetzt aktualisieren','onClick'=>'BWTP_UpdateNow($id);']];
-        $actions[]=['type'=>'ExpansionPanel','caption'=>'Bluetooth-Historie importieren','items'=>[
+        $actions[]=['type'=>'Label','name'=>'Progress','caption'=>$this->GetValue('HistoryStatus') ?: 'Die letzten 14 Gerätetage werden automatisch geladen.'];
+        $actions[]=['type'=>'Button','name'=>'ArchiveDays','enabled'=>!$this->loading() && $this->address()!=='',
+            'caption'=>'Historie laden und archivieren',
+            'confirm'=>'Archivierung für Wasser, Regenerationen und Stromausfallkennzeichen des aktuellen Gerätetags aktivieren und abgeschlossene Tage ergänzen? Die Datumsangaben sind geschätzt. Bestehende Archivtage bleiben erhalten.',
+            'onClick'=>'BWTP_ArchiveHistory($id);'];
+        $actions[]=['type'=>'Label','name'=>'ArchiveResult','caption'=>$this->GetValue('ArchiveStatus') ?: 'Ohne Bestätigung bleibt das Archiv unverändert.'];
+        $actions[]=['type'=>'Button','name'=>'FetchOlder','enabled'=>$this->canFetchOlder(),'caption'=>'Ältere Historie nachladen','onClick'=>'BWTP_LoadHistory($id, true);'];
+        $actions[]=['type'=>'Button','name'=>'PauseOlder','visible'=>$this->loading(),'caption'=>'Nachladen anhalten','onClick'=>'BWTP_LoadHistory($id, false);'];
+        $actions[]=['type'=>'ExpansionPanel','name'=>'OptionalImport','visible'=>empty($this->ledger()['daily']),'caption'=>'Optionaler Viertelstunden-Import','items'=>[
             ['type'=>'Label','caption'=>'Nur Daten der angezeigten AQA aus Historie.html einfügen. Der Import ersetzt den bisherigen Zeitraum.'],
             ['type'=>'ValidationTextBox','name'=>'Snapshot','caption'=>'Historie (JSON)','width'=>'100%'],
             ['type'=>'Button','caption'=>'Historie übernehmen','onClick'=>'BWTP_ImportHistory($id, $Snapshot);']
@@ -416,6 +457,7 @@ class BWTPerla extends IPSModuleStrict
             return;
         }
         try {
+            if (!empty($this->ledger()['daily'])) throw new RuntimeException('Automatische Gerätehistorie aktiv');
             $snapshot=json_decode(trim($input),true,8,JSON_THROW_ON_ERROR);
             $now=time();
             $events=[];
@@ -473,20 +515,120 @@ class BWTPerla extends IPSModuleStrict
         return $changes;
     }
 
+    private function canFetchOlder(): bool
+    {
+        $count=$this->GetValue('Entries');
+        return $this->address()!=='' && !$this->loading() && ($count<=0 || $this->GetValue('Loaded')<$count);
+    }
+
+    private function showProgress(): void
+    {
+        $this->UpdateFormField('Progress','caption',$this->GetValue('HistoryStatus'));
+        $this->UpdateFormField('ArchiveDays','enabled',!$this->loading() && $this->address()!=='');
+        $this->UpdateFormField('ArchiveResult','caption',$this->GetValue('ArchiveStatus'));
+        $this->UpdateFormField('FetchOlder','enabled',$this->canFetchOlder());
+        $this->UpdateFormField('PauseOlder','visible',$this->loading());
+        $this->UpdateFormField('OptionalImport','visible',empty($this->ledger()['daily']));
+    }
+
+    public function ArchiveHistory(): void
+    {
+        if (!$this->address() || $this->address()!==$this->ReadAttributeString('Device')) {
+            $this->UpdateFormField('Result','caption','AQA zuerst auswählen und übernehmen.');
+            return;
+        }
+        $this->WriteAttributeString('ArchiveRequest',$this->address());
+        $this->SetValue('ArchiveStatus','Archivimport nach vollständigem Abruf vorgemerkt');
+        $this->LoadHistory(true);
+    }
+
+    private function archiveDays(?array $daily): void
+    {
+        if ($this->ReadAttributeString('ArchiveRequest')!==$this->address() || !$this->address()) return;
+        if ($daily!==null && $daily['more']) return;
+        $this->WriteAttributeString('ArchiveRequest','');
+        try {
+            if ($daily===null) throw new RuntimeException('Keine kompatible Gerätehistorie');
+            $ids=[];
+            foreach (PerlaArchive::FIELDS as $ident) $ids[$ident]=$this->GetIDForIdent($ident);
+            $msg=PerlaArchive::add($daily,$ids);
+        } catch (Throwable $e) {
+            $msg='Archivimport prüfen · '.$e->getMessage();
+        }
+        $this->SetValue('ArchiveStatus',$msg);
+    }
+
+    public function LoadHistory(bool $start): void
+    {
+        $address=$this->address();
+        if ($address==='' || $address!==$this->ReadAttributeString('Device')) {
+            $this->UpdateFormField('Result','caption','AQA zuerst auswählen und übernehmen.');
+            return;
+        }
+        if (!$start && $this->ReadAttributeString('ArchiveRequest')!=='') {
+            $this->WriteAttributeString('ArchiveRequest','');
+            $this->SetValue('ArchiveStatus','Archivauftrag abgebrochen');
+        }
+        $this->WriteAttributeString('Backfill',$start ? $address : '');
+        $this->SetTimerInterval('Poll',$start ? 1000 : $this->interval());
+        $msg=$start ? 'Nachladen startet …' : 'Nachladen angehalten. Gespeicherte Tage bleiben erhalten.';
+        $this->SetValue('HistoryStatus',$msg);
+        $this->showProgress();
+        $this->publish();
+    }
+
+    public function GetDailyHistory(): string
+    {
+        $d=$this->ledger()['daily'] ?? [];
+        $export=[];
+        foreach ($d['rows'] ?? [] as $age=>$row) {
+            if ($row===null) continue;
+            $export[]=['position'=>($d['head']-$age+PerlaDaily::SIZE)%PerlaDaily::SIZE,
+                'estimatedDate'=>date('Y-m-d',strtotime('-'.$age.' days',$d['day'])),
+                'Cons'=>$row[0],'NbReg'=>$row[1],'PwCut'=>$row[2]];
+        }
+        return json_encode($export,JSON_THROW_ON_ERROR);
+    }
+
+    private function loading(): bool
+    {
+        return $this->address()!=='' && $this->ReadAttributeString('Backfill')===$this->address();
+    }
+
+    private function dailyValues(array $d): void
+    {
+        $values=PerlaDaily::values($d);
+        foreach (['HistoryAt','HistoryLast','LastCycle'] as $id) {
+            if ((bool)$values[$id] !== (bool)$this->GetValue($id)) $this->dateView($id,$values[$id]>0);
+        }
+        foreach ($values as $id=>$value) $this->SetValue($id,$value);
+        $msg=$values['Loaded'].' von '.$d['count'].' Gerätetagen · ';
+        if ($this->loading() && $values['Loaded']===$d['count']) $this->WriteAttributeString('Backfill','');
+        $msg.=$this->loading() ? 'Nachladen läuft' : ($values['Loaded']===$d['count'] ? 'vollständig' : 'aktuell');
+        $this->SetValue('HistoryStatus',$msg);
+    }
+
     private function ledger(): array
     {
         return json_decode($this->ReadAttributeString('Ledger'),true,512,JSON_THROW_ON_ERROR);
     }
 
-    private function account(array $v): void
+    private function account(array $v,?array $daily=null): void
     {
         $a=$this->ledger();
         $now=time();
+        $detected=$daily!==null ? PerlaDaily::detected($a['daily'] ?? [],$daily) : 0;
+        if ($daily!==null) $a['daily']=$daily;
         $a+=['start'=>$now,'used'=>0.0,'years'=>[],'cycles'=>0,'local'=>$v['Salt'],'last'=>$v['Salt'],'log'=>[]];
-        if (($a['raw'] ?? null)!==$v['RawSalt']) {
+        if ($detected || ($a['raw'] ?? null)!==$v['RawSalt']) {
             $change=['to'=>$now,'raw'=>$v['RawSalt'],'kg'=>$v['Salt']];
             if (isset($a['sample'])) {
                 $change+=['from'=>$a['sample'],'before'=>$a['last'],'delta'=>round($v['Salt']-$a['last'],5)];
+            }
+            if ($detected && isset($a['raw'],$a['sample'])) {
+                $change+=['regenerations'=>$detected,'previousRaw'=>$a['raw']];
+                $a['comparison']=sprintf('%s · %d Reg. · Rohwert %d → %d · %+.3f kg',
+                    date('d.m.Y H:i',$now),$detected,$a['raw'],$v['RawSalt'],$change['delta']);
             }
             if (($change['delta'] ?? 0)<0) {
                 $a['lastDrop']=-$change['delta'];
@@ -496,6 +638,17 @@ class BWTPerla extends IPSModuleStrict
             $a['changes']=array_slice($a['changes'],-100);
             $a['raw']=$v['RawSalt'];
         }
+        if (!isset($a['minSalt'])) {
+            foreach ($a['changes'] as $r) {
+                $a['minSalt']=min($a['minSalt'] ?? $r['kg'],$r['kg']);
+                if (($r['delta'] ?? 0)>0) $a['lastRise']=$r['delta'];
+            }
+        }
+        $a['minSalt']=min($v['Salt'],$a['minSalt']);
+        if (($change['delta'] ?? 0)>0) $a['lastRise']=$change['delta'];
+        $this->SetValue('CycleSalt',$a['comparison'] ?? 'Noch keine neue Regeneration beobachtet');
+        $this->SetValue('MinSalt',(float)$a['minSalt']);
+        $this->SetValue('LastRise',(float)($a['lastRise'] ?? -1));
         $this->SetValue('LastDrop',(float)($a['lastDrop'] ?? -1));
         $a['sample']=$now;
         $this->SetValue('SaltChanges',json_encode($a['changes'],JSON_THROW_ON_ERROR));
@@ -507,7 +660,7 @@ class BWTPerla extends IPSModuleStrict
             $a['years'][$year]=round($a['years'][$year]+$drop,4);
             $a['local']=max(0,$a['local']-$drop);
             $n=$v['Dose']>0 ? round($drop/$v['Dose']) : 0;
-            if ($n>=1 && abs($drop-$n*$v['Dose'])<0.02) {
+            if ($daily===null && $n>=1 && abs($drop-$n*$v['Dose'])<0.02) {
                 $a['cycles']+=(int)$n;
                 if (!$this->GetValue('LastCycle')) $this->dateView('LastCycle',true);
                 $this->SetValue('LastCycle',$now);
@@ -517,7 +670,7 @@ class BWTPerla extends IPSModuleStrict
         $this->WriteAttributeString('Ledger',json_encode($a,JSON_THROW_ON_ERROR));
         $this->SetValue('Annual',(float)$a['years'][$year]);
         $this->SetValue('Years',json_encode($a['years']));
-        $this->SetValue('Cycles',$a['cycles']);
+        if ($daily===null) $this->SetValue('Cycles',$a['cycles']);
         $this->balance($a);
     }
 
@@ -544,37 +697,59 @@ class BWTPerla extends IPSModuleStrict
         if (!IPS_SemaphoreEnter($gateway,0)) {
             IPS_SemaphoreLeave($key);
             $this->UpdateFormField('Result','caption','Shelly belegt. Bitte kurz warten.');
-            if ($this->interval()) $this->SetTimerInterval('Poll',20000+random_int(0,10000));
+            if ($this->interval() || $this->loading()) $this->SetTimerInterval('Poll',20000+random_int(0,10000));
             return;
         }
         try {
             $c=$this->client();
             $addr=$this->address();
-            try { $r=$c->scan($addr); if (isset($r[$addr])) $this->SetValue('RSSI',$r[$addr]['rssi']); }
-            catch (Throwable $e) { $this->SendDebug('Scan',$e->getMessage(),0); }
-            $v=$c->read($addr);
-            foreach ($v as $id=>$value) $this->SetValue($id,$value);
-            $this->account($v);
-            if ($this->GetValue('HistoryAt') && $this->GetValue('HistoryAt')<strtotime('today')) {
-                foreach (['Today','Yesterday','Week'] as $id) $this->SetValue($id,-1);
-                $this->SetValue('Average',-1.0);
+            $all=$this->loading();
+            if (!$all) {
+                try { $r=$c->scan($addr); if (isset($r[$addr])) $this->SetValue('RSSI',$r[$addr]['rssi']); }
+                catch (Throwable $e) { $this->SendDebug('Scan',$e->getMessage(),0); }
             }
+            $pending=json_decode($this->ReadAttributeString('Pending'),true,16,JSON_THROW_ON_ERROR);
+            $checkpoint=function(?array $cursor) use (&$pending,$addr): void {
+                if ($cursor===null) unset($pending[$addr]);
+                else $pending[$addr]=$cursor;
+                $this->WriteAttributeString('Pending',json_encode($pending,JSON_THROW_ON_ERROR));
+            };
+            $v=$c->read($addr,$this->ledger()['daily'] ?? [],$all,$checkpoint,$pending[$addr] ?? null);
+            if ($addr!==$this->address()) throw new RuntimeException('Gerät gewechselt');
+            $daily=$v['_daily'] ?? null;
+            unset($v['_daily']);
+            foreach ($v as $id=>$value) $this->SetValue($id,$value);
+            $this->account($v,$daily);
+            if ($daily!==null) {
+                $this->dailyValues($daily);
+            } else {
+                if ($all) $this->WriteAttributeString('Backfill','');
+                $this->SetValue('HistoryStatus','Automatische Tageshistorie nicht verfügbar');
+                if ($this->GetValue('HistoryAt') && $this->GetValue('HistoryAt')<strtotime('today')) {
+                    foreach (['Today','Yesterday','Week'] as $id) $this->SetValue($id,-1);
+                    $this->SetValue('Average',-1.0);
+                }
+            }
+            $this->archiveDays($daily);
             if (!$this->GetValue('Updated')) $this->dateView('Updated',true);
             $this->SetValue('Updated',time());
             $this->SetValue('Offline',false);
             $this->SetValue('Status','Abfrage erfolgreich · BLE getrennt');
             $this->WriteAttributeInteger('Failures',0);
-            $this->SetTimerInterval('Poll',$this->interval());
+            $next=$this->loading() || (!$all && ($daily['more'] ?? false)) ? 4000 : $this->interval();
+            $this->SetTimerInterval('Poll',$next);
         } catch (Throwable $e) {
             $this->SetValue('Offline',true);
             $this->SetValue('Status',$e->getMessage());
             $n=min(3,$this->ReadAttributeInteger('Failures')+1);
             $this->WriteAttributeInteger('Failures',$n);
-            $this->SetTimerInterval('Poll',min($this->interval(),[0,60000,180000,900000][$n]));
+            if ($this->loading()) $this->SetValue('HistoryStatus','Nachladen unterbrochen · erneuter Versuch folgt');
+            $this->SetTimerInterval('Poll',min($this->loading() ? 900000 : $this->interval(),[0,60000,180000,900000][$n]));
         } finally {
             IPS_SemaphoreLeave($gateway);
             IPS_SemaphoreLeave($key);
             $this->publish();
+            $this->showProgress();
             $this->UpdateFormField('Result','caption',$this->GetValue('Status'));
         }
     }
@@ -607,6 +782,9 @@ class BWTPerla extends IPSModuleStrict
     {
         $data=[];
         foreach (self::FIELDS as $id=>$_) $data[$id]=$this->GetValue($id);
+        $d=$this->ledger()['daily'] ?? [];
+        $data['Daily']=array_slice($d['rows'] ?? [],0,30);
+        $data['DayAnchor']=$d['day'] ?? 0;
         $data['Manage']=$this->ReadPropertyBoolean('Manage');
         return json_encode($data,JSON_HEX_TAG|JSON_INVALID_UTF8_SUBSTITUTE);
     }
