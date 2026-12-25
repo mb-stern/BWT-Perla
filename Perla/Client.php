@@ -9,6 +9,12 @@ final class PerlaClient
             throw new RuntimeException('Shelly-Hostname oder IPv4-Adresse prüfen');
         }
         $this->host = gethostbyname($host);
+        if ($this->host===$host && self::shortName($host)) $this->host=$host.'.local';
+    }
+
+    private static function shortName(string $host): bool
+    {
+        return (bool)preg_match('/^shelly[a-z0-9-]+$/iD',$host);
     }
 
     private function rpc(string $method, array $params = []): mixed
@@ -34,7 +40,11 @@ final class PerlaClient
     {
         $multi=curl_multi_init();
         $requests=[];
-        foreach (array_unique($hosts) as $host) {
+        $aliases=[];
+        foreach ($hosts as $host) {
+            if (self::shortName($host)) $aliases[$host.'.local']=$host;
+        }
+        foreach (array_unique(array_merge($hosts,array_keys($aliases))) as $host) {
             if (!preg_match('/^[a-z0-9][a-z0-9.-]*$/iD',$host)) continue;
             $ch=curl_init("http://$host/rpc/Shelly.ListMethods");
             curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT_MS=>4000,
@@ -52,10 +62,11 @@ final class PerlaClient
             $methods=json_decode((string)curl_multi_getcontent($ch),true)['methods'] ?? [];
             if (curl_getinfo($ch,CURLINFO_HTTP_CODE)===200 && is_array($methods) && !array_diff($required,$methods)) {
                 $ok[]=$host;
+                if (isset($aliases[$host])) $ok[]=$aliases[$host];
             }
             curl_multi_remove_handle($multi,$ch);
         }
-        return $ok;
+        return array_values(array_intersect(array_unique($hosts),$ok));
     }
 
     public function check(): string
@@ -143,9 +154,14 @@ final class PerlaClient
         $v = unpack('Vraw/vquarter/vday/vdose/vcapacity/Cflags/Cmajor/Cminor',$data);
         $kg = (float)$v['raw']/($v['major']===2 ? 4000 : 1000);
         if (!$v['capacity'] || $kg>$v['capacity']) throw new RuntimeException('Unplausibler Salzstand');
-        return ['Salt'=>$kg,'Capacity'=>$v['capacity'],'Level'=>round(100*$kg/$v['capacity'],1),
+        return ['RawSalt'=>$v['raw'],'Salt'=>$kg,'Capacity'=>$v['capacity'],'Level'=>round(100*$kg/$v['capacity'],1),
             'Dose'=>$v['dose']/1000.0,'Alarm'=>(bool)($v['flags']&1),'Firmware'=>$v['major'].'.'.$v['minor'],
             'DayIndex'=>$v['day'],'QuarterIndex'=>$v['quarter']];
+    }
+
+    private static function number(mixed $value): int
+    {
+        return filter_var($value,FILTER_VALIDATE_INT,['options'=>['min_range'=>0]])===false ? -1 : (int)$value;
     }
 
     public function read(string $addr): array
@@ -175,6 +191,12 @@ final class PerlaClient
                 $id = '2724'.$key.'-677e-44da-8438-233d35c42735';
                 if (isset($handles[$id])) $json[$key]=json_decode($read($id),true,16,JSON_THROW_ON_ERROR);
             }
+            $pct=$json['0402'][1]['remCapacityPct'] ?? null;
+            $out['DevicePercent']=is_numeric($pct) && $pct>=0 && $pct<=100 ? (float)$pct : -1.0;
+            $out['Entries']=self::number($json['0602']['entryCount'] ?? null);
+            foreach (['offset'=>'EntryOffset','NbReg'=>'EntryCycles','PwCut'=>'EntryCut','Cons'=>'EntryCons'] as $key=>$ident) {
+                $out[$ident]=self::number($json['0604'][$key] ?? null);
+            }
             $out['Details']=json_encode($json,JSON_THROW_ON_ERROR);
             if (isset($json['0201']['fwRev'])) $out['Radio']=(string)$json['0201']['fwRev'];
             return $out;
@@ -183,6 +205,3 @@ final class PerlaClient
         }
     }
 }
-
-
-

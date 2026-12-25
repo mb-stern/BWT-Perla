@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BWT Perla · Historie</title>
+<style>
+:root{color-scheme:light dark;font:16px/1.5 system-ui}
+main{margin:6vh auto;padding:1.5rem;max-width:34rem;border:1px solid #7896;border-radius:18px}
+button,textarea{font:inherit;padding:.7rem;border-radius:.6rem;border:1px solid #7899}
+button{background:#006d70;color:white;cursor:pointer}button:disabled{opacity:.55}
+textarea{box-sizing:border-box;width:100%;font:13px monospace;margin:1rem 0}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+td,th{padding:.4rem .15rem;text-align:right;border-bottom:1px solid #7895}
+td:first-child,th:first-child{text-align:left}
+</style>
+<main><h1>BWT Perla · Historie</h1>
+<p>In Bluetooth-Reichweite die eigene AQA auswählen. Die BWT-App vorher trennen. Es werden nur die Viertelstunden der letzten gut acht Tage abgerufen. Die Daten bleiben auf diesem Gerät.</p>
+<button id="read">AQA auswählen und lesen</button>
+<p id="state" role="status">Bereit</p>
+<div id="report"></div>
+<details><summary>Optional in Symcon übernehmen</summary>
+<textarea readonly id="out" rows="4" placeholder="Importdaten für Symcon"></textarea>
+<button id="copy" disabled>Für Symcon kopieren</button>
+<p>In der passenden Instanz unter „Bluetooth-Historie importieren“ einfügen und übernehmen.</p></details></main>
+<script>
+const uuid=n=>'d973f2e'+n+'-b19e-11e2-9e96-0800200c9a66';
+const el=id=>document.getElementById(id);
+function block(rx,tx,index,count){
+ return new Promise((resolve,reject)=>{
+  const data=new Uint8Array(2*count);
+  let seq=0;
+  const timer=setTimeout(()=>finish(new Error('Historienpakete fehlen. Bitte erneut lesen.')),8000);
+  function finish(err){
+   clearTimeout(timer);
+   rx.removeEventListener('characteristicvaluechanged',receive);
+   if(err) reject(err);else resolve(data);
+  }
+  function receive(e){
+   const v=e.target.value;
+   if(v.byteLength!==20||v.getUint16(0,true)!==seq)return;
+   const pos=seq++*18;
+   data.set(new Uint8Array(v.buffer,v.byteOffset+2,Math.min(18,data.length-pos)),pos);
+   if(pos+18>=data.length)finish();
+  }
+  rx.addEventListener('characteristicvaluechanged',receive);
+  const start=index*2;
+  tx.writeValueWithResponse(Uint8Array.of(2,start&255,start>>8,count*2,0,40,0)).catch(finish);
+ });
+}
+async function history(rx,tx,index){
+ const data=new Uint8Array(1620);
+ for(let pos=0;pos<810;){
+  const start=(index+2880-810+pos)%2880;
+  const n=Math.min(90,810-pos,2880-start);
+  data.set(await block(rx,tx,start,n),2*pos);
+  pos+=n;
+  el('state').textContent=pos+' von 810 Viertelstunden gelesen';
+ }
+ return btoa(String.fromCharCode(...data));
+}
+function report(data,at,dose){
+ const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+ const view=new DataView(bytes.buffer);
+ const days=new Map();
+ const start=new Date(at*1000);
+ start.setHours(0,0,0,0);start.setDate(start.getDate()-7);
+ let prev=0;
+ for(let i=0;i<810;i++){
+  const t=new Date((Math.floor(at/900)-810+i)*900000);
+  const word=view.getUint16(i*2);
+  if(t>=start){
+   const key=t.toLocaleDateString('de-CH');
+   if(!days.has(key))days.set(key,{water:0,cycles:0,cuts:0});
+   const d=days.get(key);
+   if((word|prev)&32768)d.gap=true;
+   d.water+=word&1023;
+   if(word&~prev&2048)d.cycles++;
+   if(word&~prev&1024)d.cuts++;
+  }
+  prev=word;
+ }
+ let html='<h2>Aus der Perla</h2><table><tr><th>Tag</th><th>Liter</th><th>Reg.</th><th>Salz ≈ kg</th><th>Ausfälle</th></tr>';
+ for(const [key,d] of days){
+  const kg=dose?(dose*d.cycles/1000).toLocaleString('de-CH'):'–';
+  html+='<tr><td>'+key+'</td>'+(d.gap?'<td colspan="4">Datenlücke</td>':'<td>'+d.water+'</td><td>'+d.cycles+'</td><td>'+kg+'</td><td>'+d.cuts+'</td>')+'</tr>';
+ }
+ return html+'</table><p>Geschätztes Salz aus Regenerationsbeginn × aktueller Dosis. Kalendertage näherungsweise, heute nur abgeschlossene Viertelstunden. Keine Messung des Salzgewichts.</p>';
+}
+el('read').onclick=async()=>{
+ let device,rx,tx;
+ el('report').replaceChildren();
+ el('read').disabled=true;el('copy').disabled=true;el('out').value='';
+ try{
+  if(!navigator.bluetooth)throw new Error('Web Bluetooth fehlt. Bitte Chrome oder Edge mit Bluetooth verwenden.');
+  device=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[uuid(0)]});
+  const server=await device.gatt.connect();
+  const service=await server.getPrimaryService(uuid(0));
+  rx=await service.getCharacteristic(uuid(1));
+  tx=await service.getCharacteristic(uuid(2));
+  await rx.startNotifications();
+  await (await service.getCharacteristic(uuid(4))).readValue();
+  const status=await service.getCharacteristic(uuid(3));
+  const initial=await status.readValue();
+  const index=initial.getUint16(4,true),dose=initial.getUint16(8,true);
+  if(index>=2880)throw new Error('Unbekannter Historienindex');
+  const at=Math.floor(Date.now()/1000);
+  const data=await history(rx,tx,index);
+  if(index!==(await status.readValue()).getUint16(4,true))throw new Error('Viertelstundenwechsel. Bitte wiederholen.');
+  el('report').innerHTML=report(data,at,dose);
+  el('out').value=JSON.stringify({name:device.name||'',index,at,data});
+  el('copy').disabled=false;
+  el('state').textContent=(device.name||'AQA')+' · Historie bereit';
+ }catch(e){el('state').textContent=e.message}
+ finally{
+  if(device?.gatt?.connected){
+   try{if(tx)await tx.writeValueWithResponse(Uint8Array.of(3,0,0))}catch{}
+   try{if(rx)await rx.stopNotifications()}catch{}
+   device.gatt.disconnect();
+  }
+  el('read').disabled=false;
+ }
+};
+el('copy').onclick=async()=>{
+ el('out').select();
+ try{await navigator.clipboard.writeText(el('out').value);el('state').textContent='Kopiert'}
+ catch{el('state').textContent='Markierten Text bitte manuell kopieren'}
+};
+</script></html>

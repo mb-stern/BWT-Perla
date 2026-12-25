@@ -22,13 +22,13 @@ Zwei Anlagen können denselben Shelly verwenden. Automatische Abrufe über diese
 - Shelly mit BLE-GATT-Client in Bluetooth-Reichweite. Getestet mit einem Pro 1PM unter 2.3.0-beta1 und einer AQA Perla mit Firmware 2.21. Bluetooth allein garantiert keine GATT-Unterstützung.
 - Derzeit nur lokales HTTP ohne Authentifizierung in einem vertrauenswürdigen Netz. Bei HTTP 401 den Zugriffsschutz beibehalten. Die aktuelle Version unterstützt diesen Anschluss noch nicht.
 - Der PHP-Abruf einschließlich Scan, Verbindungsaufbau, GATT-Erkennung, Messwerten und Trennung wurde an echter Hardware geprüft. Der erste automatische Abruf in Symcon 10.0 war erfolgreich.
-- **Grenzen** – Wasserverbrauch und Stromunterbrechungen sind noch nicht datierbar. Regenerationen und Reichweite werden aus beobachteten Änderungen geschätzt. Die lokale Salzverwaltung ändert keine Geräteeinstellungen.
+- **Grenzen** – Über den getesteten Shelly kommen keine Viertelstundenpakete an. Für Wasser und Stromausfälle gibt es einen optionalen manuellen Import. Regenerationen und Reichweite werden aus beobachteten Änderungen geschätzt. Die lokale Salzverwaltung ändert keine Geräteeinstellungen.
 
 ## Installation und erster Abruf
 
 1. In der Symcon-Modulverwaltung die Git-Adresse `https://github.com/mb-stern/BWT-Perla.git` hinzufügen. Für die laufende Entwicklung den Branch `development` auswählen.
 2. Im Objektbaum eine Instanz **BWT Perla** anlegen. Pro Anlage eine Instanz verwenden.
-3. **Geräte suchen** anklicken. Symcon prüft die ermittelten Shelly-Hosts parallel per cURL. Bei einem erreichbaren Shelly mit allen sechs GATT-Methoden startet die Bluetooth-Suche sofort. Bei mehreren Treffern den passenden Shelly wählen. Ein manueller Host unter **Erweitert** hat Vorrang.
+3. **Geräte suchen** anklicken. Symcon prüft die ermittelten Shelly-Hosts parallel per cURL, bei kurzen Shelly-Namen auch mit der Endung `.local`. Bei einem erreichbaren Shelly mit allen sechs GATT-Methoden startet die Bluetooth-Suche sofort. Bei mehreren Treffern den passenden Shelly wählen. Ein manueller Host unter **Erweitert** hat Vorrang.
 4. Ein eindeutiger AQA-Treffer erscheint direkt mit Namen und Signalstärke. Nur bei mehreren Treffern muss ein Gerät aus der Liste ausgewählt werden. Beim erneuten Suchen die vorgeschlagene Zuordnung vor dem Speichern prüfen.
 5. Ein Scan dauert etwa 3,5 Sekunden. Bei einem leeren Scan oder einer vorübergehenden Störung versucht das Modul es bis zu zweimal erneut. Die Einzelversuche stehen im Debug der Instanz. Bei mehreren Geräten wird nach Signalstärke sortiert. Die endgültige Protokollprüfung folgt beim ersten Abruf.
 6. **Übernehmen**. Der erste automatische Abruf startet nach etwa fünf Sekunden. Danach gilt das Intervall in Minuten (Standard 15, 0 deaktiviert automatische Abrufe und Wiederholungen). **Jetzt aktualisieren** funktioniert auch im manuellen Modus.
@@ -47,17 +47,37 @@ Die folgenden Identifikatoren gehören zu den Variablen unterhalb der Instanz. I
 | Status, Updated | Letztes Ergebnis und Unix-Zeitpunkt des letzten erfolgreichen Abrufs |
 | Salt, Capacity, Dose | Gerätebestand, Kapazität und Salz je Regeneration in kg |
 | Level | Berechneter Gerätefüllstand in Prozent |
+| DevicePercent | Unveränderter Prozentwert aus 0402, wie in der BWT-App |
+| RawSalt, SaltChanges, LastDrop | E3-Rohwert, Verlauf als JSON und letzte Abnahme in kg |
+| Entries, EntryOffset, EntryCycles, EntryCut, EntryCons | Anzahl gespeicherter Einträge sowie Offset, NbReg, PwCut und Cons des undatierten Eintrags |
 | Local, History | Lokaler Bestand und JSON-Protokoll der manuellen Buchungen |
 | Annual, Years | Beobachteter Verbrauch im laufenden Kalenderjahr und JSON nach Jahren |
 | Days | Geschätzte Resttage ab 24 Stunden Beobachtung mit messbarem Verbrauch |
 | Cycles, LastCycle | Geschätzte Zyklen seit Einrichtung und Zeitpunkt der letzten Erkennung |
-| Today, Yesterday, Week, Average, Cuts | Reserviert für Wasser in Litern und Stromunterbrechungen, aktuell unbekannt |
+| Today, Yesterday, Week, Average, Cuts | Wasser in Litern und Stromunterbrechungen aus dem optionalen Import |
+| HistoryAt, HistoryCycles, HistoryLast | Importstand, Zahl und letzter Beginn von Regenerationen im Importzeitraum |
 | Firmware, Radio, RSSI | Anlagen- und Funkfirmware, letzte gemessene Signalstärke in dBm |
 | DayIndex, QuarterIndex, Details | Ringpufferpositionen und direkt gelesene JSON-Merkmale |
 
 Das Modul verwendet die nativen Symcon-Darstellungen für Werte und Zeitpunkte ohne Variablenprofile. Einheiten wie kg, %, l, Tage und dBm erscheinen direkt am Messwert. Bei einem Update bleiben die Variablen-IDs und individuell vergebene Namen erhalten. Die JSON-Jahresübersicht enthält Zahlen in kg.
 
 Unbekannte Messwerte stehen auf −1, fehlende Zeitpunkte und ein unbekanntes RSSI auf 0. Die Wertedarstellung und die Kachel zeigen fehlende Messwerte als Strich. Bei Kommunikationsfehlern bleiben letzte Messwerte erhalten. Für die Überwachung daher auch **Offline** und den Zeitstempel **Updated** beachten. Ein ausgefallener Scan verhindert keine direkte Verbindung zur gespeicherten Adresse.
+
+## Salzverlauf ohne Import
+
+Die Kachel zeigt unter **Salzverlauf der BWT** die letzte Messung vor und die erste nach einer Rohwertänderung. Die Instanz speichert pro Bluetooth-Adresse bis zu 100 Einträge einschließlich Startwert, unabhängig von der lokalen Salzverwaltung. Die Beobachtungszeiten sind Unix-Zeitstempel. Eine Abnahme erscheint mit negativem Vorzeichen, LastDrop zeigt ihren Betrag. Bei unverändertem Rohwert entsteht kein neuer Eintrag.
+
+Ein Beispiel aus dem Testgerät mit Firmware 2.21 ergibt aus 153220 geteilt durch vier und nochmals durch 1000 einen Bestand von 38,305 kg. Bei 52 kg Kapazität sind das 73,7 %. Gleichzeitig liefert die BWT 100 % direkt. Keiner der Werte belegt eine physische Wägung. Auch die Dosis ist kein Messnachweis. Eine Änderung um eine Dosis wird als solche gekennzeichnet. Nachfüllen, Korrekturen und mehrere Ereignisse zwischen Abfragen können den Verlauf verfälschen.
+
+## Optionaler Historienabruf
+
+Der normale Shelly-Abruf funktioniert unabhängig davon. Beim Pro 1PM mit 2.3.0-beta1 gelang das Aktivieren der Benachrichtigungen, doch es kamen keine E1-Daten über den RPC-WebSocket an. Deshalb bleiben Tageswerte ohne Import offen. Der JSON-Cursor wird nicht verstellt.
+
+1. Die Datei [Historie.html](Historie.html) herunterladen und lokal in einem Browser mit Web Bluetooth öffnen, etwa Chrome oder Edge auf einem Bluetooth-fähigen Rechner in Reichweite.
+2. App trennen, **AQA auswählen und lesen** und die richtige Anlage auswählen. Die Datei aktiviert E1-Benachrichtigungen für die Sitzung und nutzt ausschließlich die Lesesequenz READ_BUFFER und BREAK des Referenzprojekts. Keine Nachfüllung oder Regeneration wird ausgelöst.
+3. Binnen einer Stunde am selben Tag in der zugehörigen Instanz **Bluetooth-Historie importieren** öffnen, die kopierten Daten einfügen und übernehmen. Vorher die Instanz aktualisieren. Der Browser liefert keine verlässliche MAC-Adresse. Name, soweit bekannt, und Zeitindex helfen beim Abgleich. Bei mehreren Anlagen die Zuordnung selbst prüfen.
+
+Die Auswertung verankert 810 abgeschlossene Viertelstunden an der letzten vollen Viertelstunde der Browserzeit. Geräteuhr und Stromausfälle können die Zuordnung verschieben. Die sieben vollständigen Vortage bilden Woche und Tagesmittel. Heute umfasst die abgeschlossenen Intervalle seit Mitternacht. Der nächste erfolgreiche Abruf an einem neuen Tag setzt die Wasserwerte auf unbekannt. Ereignisse zählen ab Beginn der sieben Vortage bis zum Importstand, zusammenhängende Markierungen einmal. Bei genau einem überlappenden Regenerationsbeginn in einem Abfrageabstand von höchstens einer Stunde wird die Abnahme als wahrscheinlicher Zusammenhang markiert. Frühere Salzstände sind im Viertelstundenpuffer nicht enthalten. Der Browserabruf wurde mit simulierten Paketen geprüft, ein erfolgreicher Echtabruf steht aus.
 
 ## Lokale Salzverwaltung
 
