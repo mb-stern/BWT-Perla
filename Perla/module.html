@@ -51,8 +51,8 @@ footer{flex-wrap:wrap;margin:12px 0}summary{padding:8px 0}
 <label for="total">Eigener Gesamtvorrat in kg</label>
 <input id="total" type="number" min="0" max="52" step="any" placeholder="kg"><output id="setting" for="total" aria-live="polite"></output>
 <label for="heightCm">Oder gemessene Salzhöhe in cm</label>
-<input id="heightCm" type="number" min="3" max="35" step="any" placeholder="cm"><output id="fromHeight" for="heightCm" aria-live="polite"></output>
-<p><small>Richtwerte für 3–35 cm bei gleichmässiger Füllung. Bei einer Nachfüllung stieg der Stand mit 25 kg von 3 auf etwa 35 cm. Die Stufe mit ca. 1,75 kg je Schritt an der Perla einstellen.</small></p>
+<input id="heightCm" type="number" min="0" max="67" step="any" placeholder="cm"><output id="fromHeight" for="heightCm" aria-live="polite"></output>
+<p><small>25 kg erhöhten den Stand von 3 auf etwa 35 cm. Alle Höhen sind Schätzwerte, ausserhalb von 3–35 cm hochgerechnet. Die Stufe an der Perla einstellen.</small></p>
 </div>
 <div id="booking" hidden>
 <b>Lokale Salzverwaltung</b><br>
@@ -84,7 +84,7 @@ const levelFor=kg=>Math.min(30,Math.round(kg/1.75));
 const cmPerKg=(35-3)/25;
 function heightFor(kg){
  const cm=kg*cmPerKg;
- return cm>=3&&cm<=35?Math.round(cm)+' cm':'–';
+ return Math.round(cm)+' cm';
 }
 for(const kg of [5,10,15,20,25,30,35,40,45,50,52]){
  const row=document.createElement('tr');
@@ -96,12 +96,12 @@ for(const kg of [5,10,15,20,25,30,35,40,45,50,52]){
 el('total').oninput=()=>{
  el('heightCm').value='';el('fromHeight').textContent='';
  const kg=el('total').valueAsNumber, height=heightFor(kg);
- el('setting').textContent=!Number.isFinite(kg)?'':kg<0||kg>52?'0 bis 52 kg eingeben':'≈ Stufe '+levelFor(kg)+(height==='–'?'':' · ca. '+height);
+ el('setting').textContent=!Number.isFinite(kg)?'':kg<0||kg>52?'0 bis 52 kg eingeben':'≈ Stufe '+levelFor(kg)+ ' · ca. '+height;
 };
 el('heightCm').oninput=()=>{
  el('total').value='';el('setting').textContent='';
- const cm=el('heightCm').valueAsNumber, kg=cm/cmPerKg;
- el('fromHeight').textContent=!Number.isFinite(cm)?'':cm<3||cm>35?'Schätzung nur für 3–35 cm':'≈ '+fmt(Math.round(kg*10)/10)+' kg · Stufe '+levelFor(kg);
+ const cm=el('heightCm').valueAsNumber, kg=Math.min(52,cm/cmPerKg);
+ el('fromHeight').textContent=!Number.isFinite(cm)?'':cm<0||cm>Math.round(52*cmPerKg)?'0 bis 67 cm eingeben':'≈ '+fmt(Math.round(kg*10)/10)+' kg · Stufe '+levelFor(kg);
 };
 function handleMessage(raw){
  const d=typeof raw==='string'?JSON.parse(raw):raw;
