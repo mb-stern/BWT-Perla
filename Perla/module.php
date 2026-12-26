@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/Client.php';
+require_once __DIR__.'/Pi.php';
 
 class BWTPerla extends IPSModuleStrict
 {
@@ -24,8 +25,23 @@ class BWTPerla extends IPSModuleStrict
         'QuarterIndex'=>['Integer','Viertelstundenindex'], 'Details'=>['String','Bluetooth-JSON']
     ];
 
+    private const PI_FIELDS = [
+        'QuarterRegen'=>['Integer','Regenerationsbit letzte Viertelstunde'],
+        'QuarterWater'=>['Integer','Wasser letzte Viertelstunde'],
+        'ObservedWater'=>['Integer','Wasser im Beobachtungszeitraum'],
+        'ObservedCycles'=>['Integer','Regenerationsstarts im Beobachtungszeitraum'],
+        'CycleQuarter'=>['Integer','Letzter Regenerationsstart (Viertelstundenindex)'],
+        'WaterSinceCycle'=>['Integer','Wasser seit Regenerationsbeginn']
+    ];
+
+    private function usePi(): bool { return $this->ReadPropertyInteger('Transport')===1; }
+    private function fields(): array { return self::FIELDS+($this->usePi() ? self::PI_FIELDS : []); }
+
     // Einheit, Nachkommastellen und Rohwert für fehlende Messungen.
     private const UNITS = [
+        'QuarterRegen'=>['',0,-1], 'QuarterWater'=>['l',0,-1],
+        'ObservedWater'=>['l',0,-1], 'ObservedCycles'=>['',0,-1],
+        'CycleQuarter'=>['',0,-1], 'WaterSinceCycle'=>['l',0,-1],
         'Salt'=>['kg',3,-1],
         'Level'=>['%',1,-1],
         'Capacity'=>['kg',0,-1],
@@ -68,6 +84,10 @@ class BWTPerla extends IPSModuleStrict
     public function Create(): void
     {
         parent::Create();
+        $this->RegisterPropertyInteger('Transport',0);
+        $this->RegisterPropertyString('PiHost','');
+        $this->RegisterPropertyString('PiToken','');
+        $this->RegisterAttributeInteger('LastTransport',0);
         $this->RegisterPropertyInteger('Shelly',0);
         $this->RegisterPropertyString('Host','');
         $this->RegisterPropertyString('Address','');
@@ -88,7 +108,7 @@ class BWTPerla extends IPSModuleStrict
     {
         parent::ApplyChanges();
         $pos=0;
-        foreach (self::FIELDS as $id=>[$type,$name]) {
+        foreach ($this->fields() as $id=>[$type,$name]) {
             $this->{'RegisterVariable'.$type}($id,$name,self::presentation($id),++$pos);
             $variable=$this->GetIDForIdent($id);
             // Nur frühere Standardnamen anpassen. Eigene Namen bleiben erhalten.
@@ -97,6 +117,14 @@ class BWTPerla extends IPSModuleStrict
                 ($id==='CycleSalt' && IPS_GetName($variable)==='Salzvergleich bei erkannter Regeneration')) {
                 IPS_SetName($variable,$name);
             }
+        }
+        if ($this->ReadAttributeInteger('LastTransport')!==$this->ReadPropertyInteger('Transport')) {
+            foreach (self::PI_FIELDS as $id=>$_) {
+                if ($this->usePi() || @IPS_GetObjectIDByIdent($id,$this->InstanceID)!==false) $this->SetValue($id,-1);
+            }
+            $this->WriteAttributeInteger('LastTransport',$this->ReadPropertyInteger('Transport'));
+            $this->SetValue('Status','Übertragungsweg gewechselt · Abruf ausstehend');
+            $this->SetValue('Offline',true);
         }
         $addr = $this->address();
         if ($this->ReadAttributeString('Device')!==$addr || !$this->GetValue('Updated')) {
@@ -107,7 +135,7 @@ class BWTPerla extends IPSModuleStrict
                 $this->WriteAttributeString('Ledger',$saved[$addr] ?? '{}');
                 $this->WriteAttributeString('Device',$addr);
             }
-            foreach (self::FIELDS as $id=>[$type]) {
+            foreach ($this->fields() as $id=>[$type]) {
                 $this->SetValue($id,match($type){'String'=>'','Boolean'=>false,'Float'=>-1.0,default=>-1});
             }
             foreach (['Updated','RSSI'] as $id) $this->SetValue($id,0);
@@ -115,7 +143,9 @@ class BWTPerla extends IPSModuleStrict
             $this->SetValue('Status','Noch keine Messung');
         }
         if (!$this->GetValue('Updated')) $this->dateView('Updated',false);
-        $ready = $addr!=='' && ($this->ReadPropertyInteger('Shelly') || $this->ReadPropertyString('Host')!=='');
+        $ready=$addr!=='' && ($this->usePi()
+            ? trim($this->ReadPropertyString('PiHost'))!=='' && trim($this->ReadPropertyString('PiToken'))!==''
+            : $this->ReadPropertyInteger('Shelly') || $this->ReadPropertyString('Host')!=='');
         if ($this->GetValue('Updated')>0 && $this->ledger()) {
             $a=$this->migrateBalance($this->ledger(),$this->GetValue('Firmware'),$this->GetValue('Capacity'));
             $this->WriteAttributeString('Ledger',json_encode($a,JSON_THROW_ON_ERROR));
@@ -197,17 +227,25 @@ class BWTPerla extends IPSModuleStrict
         $host=trim($this->ReadPropertyString('Host'));
         $gateways=$this->gateways($id ? [$id=>$this->host($id)] : []);
         $devices=$this->devices([],$address);
+        $pi=$this->usePi();
         $items=[
-            ['type'=>'Label','caption'=>'Auf dem Shelly ist kein Skript nötig. Die Firmware muss BLE.Client (GATT) unterstützen.'],
-            ['type'=>'Label','caption'=>'Eine Instanz pro AQA. Bei mehreren Treffern zuerst den Shelly und dann die AQA auswählen.'],
-            ['type'=>'Button','name'=>'Discover','caption'=>'Geräte suchen','onClick'=>'BWTP_Discover($id, $Shelly, $Host, $Address);'],
-            ['type'=>'Label','name'=>'GatewayName','caption'=>'Shelly · '.($host ?: ($gateways[1]['caption'] ?? 'Noch nicht gewählt'))],
+            ['type'=>'Select','name'=>'Transport','caption'=>'Bluetooth-Verbindung','width'=>'100%',
+                'options'=>[['caption'=>'Shelly','value'=>0],['caption'=>'Raspberry Pi (DietPi)','value'=>1]],
+                'onChange'=>'BWTP_ChangeTransport($id, $Transport);'],
+            ['type'=>'Label','name'=>'PiHelp','visible'=>$pi,'caption'=>'BWT-Dienst auf dem Pi installieren (README). Port 8765. Bei gleicher Perla genügt Übernehmen.'],
+            ['type'=>'ValidationTextBox','name'=>'PiHost','visible'=>$pi,'caption'=>'Pi-Hostname oder IPv4','width'=>'100%'],
+            ['type'=>'PasswordTextBox','name'=>'PiToken','visible'=>$pi,'caption'=>'Pi-Zugangsschlüssel','width'=>'100%'],
+            ['type'=>'Button','name'=>'PiScan','visible'=>$pi,'caption'=>'AQA über Pi suchen','onClick'=>'BWTP_FindPi($id, $PiHost, $PiToken, $Address);'],
+            ['type'=>'Label','name'=>'ShellyHelp','visible'=>!$pi,'caption'=>'Auf dem Shelly ist kein Skript nötig. Die Firmware muss BLE.Client (GATT) unterstützen.'],
+            ['type'=>'Label','name'=>'ShellyInfo','visible'=>!$pi,'caption'=>'Eine Instanz pro AQA. Bei mehreren Treffern zuerst den Shelly und dann die AQA auswählen.'],
+            ['type'=>'Button','name'=>'Discover','visible'=>!$pi,'caption'=>'Geräte suchen','onClick'=>'BWTP_Discover($id, $Shelly, $Host, $Address);'],
+            ['type'=>'Label','name'=>'GatewayName','visible'=>!$pi,'caption'=>'Shelly · '.($host ?: ($gateways[1]['caption'] ?? 'Noch nicht gewählt'))],
             ['type'=>'Select','name'=>'Shelly','caption'=>'Shelly','width'=>'100%','visible'=>false,'options'=>$gateways,
                 'onChange'=>'if ($Shelly > 0) BWTP_ChooseShelly($id, $Shelly, $Host, $Address);'],
             ['type'=>'Label','name'=>'DeviceName','caption'=>'AQA · '.($devices[1]['caption'] ?? 'Noch nicht gewählt')],
             ['type'=>'Select','name'=>'Address','caption'=>'AQA-Gerät','width'=>'100%','visible'=>false,'options'=>$devices],
             ['type'=>'Label','name'=>'Result','caption'=>$this->GetValue('Status')],
-            ['type'=>'ExpansionPanel','caption'=>'Erweitert','expanded'=>$this->ReadPropertyString('Host')!=='','items'=>[
+            ['type'=>'ExpansionPanel','name'=>'ShellyAdvanced','visible'=>!$pi,'caption'=>'Erweitert','expanded'=>$this->ReadPropertyString('Host')!=='','items'=>[
                 ['type'=>'ValidationTextBox','name'=>'Host','caption'=>'Host oder IPv4 (hat Vorrang)'],
             ]],
             ['type'=>'NumberSpinner','name'=>'Minutes','caption'=>'Minuten (0 = manuell)','minimum'=>0,'maximum'=>1440],
@@ -217,6 +255,31 @@ class BWTPerla extends IPSModuleStrict
         ];
         $actions=[['type'=>'Button','caption'=>'Jetzt aktualisieren','onClick'=>'BWTP_UpdateNow($id);']];
         return json_encode(['elements'=>$items,'actions'=>$actions],JSON_THROW_ON_ERROR);
+    }
+
+    public function ChangeTransport(int $transport): void
+    {
+        foreach (['PiHelp','PiHost','PiToken','PiScan'] as $name) $this->UpdateFormField($name,'visible',$transport===1);
+        foreach (['ShellyHelp','ShellyInfo','Discover','GatewayName','ShellyAdvanced'] as $name) {
+            $this->UpdateFormField($name,'visible',$transport===0);
+        }
+        $this->UpdateFormField('Shelly','visible',false);
+        $this->UpdateFormField('Result','caption','Verbindung konfigurieren und übernehmen.');
+    }
+
+    public function FindPi(string $host,string $token,string $address): void
+    {
+        try {
+            $this->UpdateFormField('PiScan','enabled',false);
+            $found=(new PerlaPi($host,$token))->scan();
+            $this->showDevices($found,$address);
+            $msg=count($found)===1 ? 'Perla gefunden. Bitte übernehmen.' : 'AQA auswählen und übernehmen.';
+        } catch (Throwable $e) {
+            $msg=$e->getMessage();
+        } finally {
+            $this->UpdateFormField('PiScan','enabled',true);
+        }
+        $this->UpdateFormField('Result','caption',$msg);
     }
 
     public function UpdateNow(): void
@@ -298,6 +361,20 @@ class BWTPerla extends IPSModuleStrict
         throw new RuntimeException($reason.' (3 Versuche). Bluetooth-Verbindung der App und Reichweite prüfen.');
     }
 
+    private function showDevices(array $found,string $address): string
+    {
+        uasort($found,fn($a,$b)=>$b['rssi']<=>$a['rssi']);
+        $options=$this->devices($found,$address);
+        $single=count($found)===1;
+        $addr=$single ? array_key_first($found) : (isset($found[strtolower($address)]) ? strtolower($address) : '');
+        $this->UpdateFormField('Address','options',json_encode($options));
+        $this->UpdateFormField('Address','value',$addr);
+        $this->UpdateFormField('Address','visible',!$single);
+        $this->UpdateFormField('DeviceName','visible',$single);
+        if ($single) $this->UpdateFormField('DeviceName','caption','AQA · '.$options[1]['caption']);
+        return $addr;
+    }
+
     public function FindDevices(int $selected,string $host,string $address): void
     {
         $key='BWTP'.$this->InstanceID;
@@ -312,16 +389,8 @@ class BWTPerla extends IPSModuleStrict
             $client=new PerlaClient($target);
             if (trim($host)!=='') $client->check();
             $found=$this->searchAqa($client);
-            uasort($found,fn($a,$b)=>$b['rssi']<=>$a['rssi']);
-            $options=$this->devices($found,$address);
-            $single=count($found)===1;
-            $addr=$single ? array_key_first($found) : (isset($found[strtolower($address)]) ? strtolower($address) : '');
-            $this->UpdateFormField('Address','options',json_encode($options));
-            $this->UpdateFormField('Address','value',$addr);
-            $this->UpdateFormField('Address','visible',!$single);
-            $this->UpdateFormField('DeviceName','visible',$single);
-            if ($single) {
-                $this->UpdateFormField('DeviceName','caption','AQA · '.$options[1]['caption']);
+            $addr=$this->showDevices($found,$address);
+            if (count($found)===1) {
                 $msg=$addr===$this->address() && $selected===$this->ReadPropertyInteger('Shelly') && $host===$this->ReadPropertyString('Host')
                     ? 'Gespeicherte Geräte gefunden.' : 'Geräte gefunden. Bitte übernehmen.';
             } else {
@@ -337,6 +406,7 @@ class BWTPerla extends IPSModuleStrict
 
     public function Check(): void
     {
+        if ($this->usePi()) { $this->Scan(); return; }
         try { $msg=$this->client()->check().' · GATT verfügbar'; }
         catch (Throwable $e) { $msg=$e->getMessage(); }
         $this->UpdateFormField('Result','caption',$msg);
@@ -344,6 +414,10 @@ class BWTPerla extends IPSModuleStrict
 
     public function Scan(): void
     {
+        if ($this->usePi()) {
+            $this->FindPi($this->ReadPropertyString('PiHost'),$this->ReadPropertyString('PiToken'),$this->address());
+            return;
+        }
         $this->FindDevices($this->ReadPropertyInteger('Shelly'),$this->ReadPropertyString('Host'),$this->address());
     }
 
@@ -391,11 +465,12 @@ class BWTPerla extends IPSModuleStrict
         return $a;
     }
 
-    private function account(array $v): void
+    private function account(array $v,?array $quarters=null): void
     {
         $a=$this->migrateBalance($this->ledger(),$v['Firmware'],$v['Capacity']);
         $a+=['balanceVersion'=>2,'start'=>time(),'used'=>0.0,'years'=>[],'local'=>$v['Salt'],'last'=>$v['Salt'],'log'=>[]];
         $now=time();
+        if ($quarters!==null) $a['pi']=$quarters;
         $correction=self::levelSetting($v['RawSalt'],$v['Firmware'],$v['Capacity']);
         if (($a['raw'] ?? null)!==$v['RawSalt']) {
             $change=['to'=>$now,'raw'=>$v['RawSalt'],'kg'=>$v['Salt']];
@@ -408,7 +483,7 @@ class BWTPerla extends IPSModuleStrict
             $dose=(int)round($v['Dose']*1000);
             $diff=($a['raw'] ?? $v['RawSalt'])-$v['RawSalt'];
             $gap=$now-($a['sample'] ?? $now);
-            if (!$correction && $v['RawSalt']>0 && $dose>0 && ($a['dose'] ?? null)===$dose &&
+            if ($quarters===null && !$correction && $v['RawSalt']>0 && $dose>0 && ($a['dose'] ?? null)===$dose &&
                 ($a['firmware'] ?? '')===$v['Firmware'] && $gap>=0 && $gap<=1800 &&
                 ($diff===$dose || (str_starts_with($v['Firmware'],'2.') && $diff===4*$dose))) {
                 $change['possibleCycle']=true;
@@ -439,7 +514,9 @@ class BWTPerla extends IPSModuleStrict
 
     private function balance(array $a): void
     {
-        $this->SetValue('CycleSalt',$a['hint'] ?? 'Kein Hinweis aus dem Salzverlauf');
+        $hint=$this->usePi() ? ($a['pi']['summary'] ?? 'Noch kein E1-Vergleich') :
+            ($a['hint'] ?? 'Kein Hinweis aus dem Salzverlauf');
+        $this->SetValue('CycleSalt',$hint);
         $this->SetValue('MinSalt',(float)($a['minSalt'] ?? -1));
         $this->SetValue('LastRise',(float)($a['lastRise'] ?? -1));
         $this->SetValue('LastDrop',(float)($a['lastDrop'] ?? -1));
@@ -463,26 +540,33 @@ class BWTPerla extends IPSModuleStrict
     {
         $key='BWTP'.$this->InstanceID;
         if (!IPS_SemaphoreEnter($key,0)) return;
-        $gateway='BWTP.GATT.'.strtolower(trim($this->ReadPropertyString('Host')) ?: (string)$this->ReadPropertyInteger('Shelly'));
+        $pi=$this->usePi();
+        $gateway=$pi ? 'BWTP.Pi.'.strtolower(trim($this->ReadPropertyString('PiHost'))) : 'BWTP.GATT.'.strtolower(trim($this->ReadPropertyString('Host')) ?: (string)$this->ReadPropertyInteger('Shelly'));
         if (!IPS_SemaphoreEnter($gateway,0)) {
             IPS_SemaphoreLeave($key);
-            $this->UpdateFormField('Result','caption','Shelly belegt. Bitte kurz warten.');
+            $this->UpdateFormField('Result','caption',($pi ? 'Pi' : 'Shelly').' belegt. Bitte kurz warten.');
             if ($this->interval()) $this->SetTimerInterval('Poll',20000+random_int(0,10000));
             return;
         }
         try {
-            $c=$this->client();
             $addr=$this->address();
-            try { $r=$c->scan($addr); if (isset($r[$addr])) $this->SetValue('RSSI',$r[$addr]['rssi']); }
-            catch (Throwable $e) { $this->SendDebug('Scan',$e->getMessage(),0); }
-            $v=$c->read($addr);
-            if ($addr!==$this->address()) throw new RuntimeException('Gerät gewechselt');
+            $quarters=null;
+            if ($pi) {
+                $bridge=new PerlaPi($this->ReadPropertyString('PiHost'),$this->ReadPropertyString('PiToken'));
+                [$v,$quarters]=$bridge->read($addr,$this->ledger()['pi'] ?? []);
+            } else {
+                $c=$this->client();
+                try { $r=$c->scan($addr); if (isset($r[$addr])) $this->SetValue('RSSI',$r[$addr]['rssi']); }
+                catch (Throwable $e) { $this->SendDebug('Scan',$e->getMessage(),0); }
+                $v=$c->read($addr);
+            }
+            if ($addr!==$this->address() || $pi!==$this->usePi()) throw new RuntimeException('Gerät gewechselt');
             foreach ($v as $id=>$value) $this->SetValue($id,$value);
-            $this->account($v);
+            $this->account($v,$quarters);
             if (!$this->GetValue('Updated')) $this->dateView('Updated',true);
             $this->SetValue('Updated',time());
             $this->SetValue('Offline',false);
-            $this->SetValue('Status','Abfrage erfolgreich · BLE getrennt');
+            $this->SetValue('Status',($pi ? 'Raspberry Pi' : 'Shelly').' · Abfrage erfolgreich · BLE getrennt');
             $this->WriteAttributeInteger('Failures',0);
             $this->SetTimerInterval('Poll',$this->interval());
         } catch (Throwable $e) {
@@ -526,7 +610,8 @@ class BWTPerla extends IPSModuleStrict
     private function payload(): string
     {
         $data=[];
-        foreach (self::FIELDS as $id=>$_) $data[$id]=$this->GetValue($id);
+        foreach ($this->fields() as $id=>$_) $data[$id]=$this->GetValue($id);
+        $data['Pi']=$this->usePi();
         $data['Manage']=$this->ReadPropertyBoolean('Manage');
         return json_encode($data,JSON_HEX_TAG|JSON_INVALID_UTF8_SUBSTITUTE);
     }

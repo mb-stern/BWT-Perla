@@ -1,0 +1,2 @@
+dietpi/*.sh text eol=lf
+dietpi/*.py text eol=lf

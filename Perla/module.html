@@ -27,6 +27,7 @@ footer{flex-wrap:wrap;margin:12px 0}summary{padding:8px 0}
 <section><div id="tank"><div id="fill"></div></div>
 <div><small id="source"></small><strong id="pct"></strong><div id="kg"></div><small id="days"></small></div></section>
 <div id="summary"></div>
+<div id="quarters" hidden></div>
 <footer><button id="refresh">↻ Aktualisieren</button><button hidden id="refill">+ Salz nachfüllen</button></footer>
 <div id="panel" hidden>
 <select id="mode"><option>10 kg</option><option>20 kg</option><option>25 kg</option><option>Individuell</option><option>Voll</option><option>Korrigieren</option></select>
@@ -64,6 +65,14 @@ function handleMessage(raw){
  el('state').textContent=d.Offline?'● Keine Verbindung':d.Alarm?'● Salzalarm':'● '+new Date(d.Updated*1000).toLocaleTimeString('de-CH');
  el('status').textContent=d.Status+' · '+date(d.Updated);
  rows('summary',[['Salz je voller Regeneration',val(d.Dose,'kg')],['Verbrauch im Jahr ≈',val(d.Annual,'kg')]]);
+ el('quarters').hidden=!d.Pi;
+ if(d.Pi) rows('quarters',[
+  ['Wasser · letztes Intervall',val(d.QuarterWater,'l')],
+  ['Regeneration · letztes Intervall',d.QuarterRegen===1?'Ja':d.QuarterRegen===0?'Nein':'–'],
+  ['Beobachtete Starts',val(d.ObservedCycles,'')],
+  ['Wasser im Beobachtungszeitraum',val(d.ObservedWater,'l')],
+  ['Wasser seit Regenerationsbeginn',val(d.WaterSinceCycle,'l')]
+ ]);
  rows('more',[['Gerät',val(d.Salt,'kg')],['Berechnet',val(d.Level,'%')],['Letzte Abnahme',val(d.LastDrop,'kg')],['Letzte Zunahme',val(d.LastRise,'kg')],['Minimum seit Beobachtung',val(d.MinSalt,'kg')],['Rohwert',val(d.RawSalt,'')],['Firmware',d.Firmware||'–'],['Bluetooth',d.RSSI?d.RSSI+' dBm':'–']]);
  el('comparison').textContent=d.CycleSalt||'';
  rows('changes',JSON.parse(d.SaltChanges||'[]').reverse().map(r=>[

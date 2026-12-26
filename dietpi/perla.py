@@ -1,0 +1,156 @@
+"""Lokale HTTP-Brücke für IP-Symcon, Python 3.11+, BlueZ und Bleak."""
+import asyncio
+import hmac
+import json
+import os
+import re
+import struct
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+SIZE = 2880
+MAC = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}")
+
+
+def uuid(n):
+    return f"d973f2e{n}-b19e-11e2-9e96-0800200c9a66"
+
+
+def window(head, since, wrapped):
+    if not 0 <= head < SIZE:
+        raise ValueError("Ungültiger Viertelstundenindex")
+    count = (head - since) % SIZE if since is not None else 0
+    reset = since is None or count > 96 or (not wrapped and since > head)
+    if reset:
+        count = min(9, SIZE if wrapped else head)
+    return (head - count) % SIZE, count, reset
+
+
+async def quarters(client, queue, start, count):
+    rows = []
+    while count:
+        # Nie über das physische Ende des Ringpuffers hinaus lesen.
+        size = min(90, count, SIZE - start)
+        cmd = struct.pack("<BHHH", 2, start * 2, size * 2, 20)
+        await client.write_gatt_char(uuid(2), cmd, response=True)
+        for seq in range((size + 8) // 9):
+            packet = await asyncio.wait_for(queue.get(), 6)
+            if len(packet) != 20 or int.from_bytes(packet[:2], "little") != seq:
+                raise ValueError("Ungültige E1-Paketfolge")
+            for word in struct.unpack(">9H", packet[2:])[:size - seq * 9]:
+                if word & 0x8000:
+                    raise ValueError("Unvollständiger E1-Datensatz")
+                rows.append(word)
+        start = (start + size) % SIZE
+        count -= size
+    return rows
+
+
+async def radio(address=None, since=None):
+    from bleak import BleakClient, BleakScanner
+
+    if address is None:
+        found = await BleakScanner.discover(timeout=5, return_adv=True)
+        devices = {}
+        for device, adv in found.values():
+            name = adv.local_name or device.name or ""
+            if re.search("bwt|perla", name, re.I) or uuid(0) in adv.service_uuids:
+                devices[device.address.lower()] = {"local_name": name or "BWT", "rssi": adv.rssi}
+        return {"devices": devices}
+
+    signal = 0
+
+    def match(device, adv):
+        nonlocal signal
+        if device.address.lower() == address:
+            signal = adv.rssi
+            return True
+        return False
+
+    result = await BleakScanner.find_device_by_filter(match, timeout=8)
+    if result is None:
+        raise ValueError("Perla nicht gefunden. Reichweite und BWT-App prüfen.")
+    async with BleakClient(result, timeout=10) as client:
+        for n, prop in [(1, "notify"), (2, "write"), (3, "read"), (4, "read")]:
+            ch = client.services.get_characteristic(uuid(n))
+            if not ch or ch.service_uuid.lower() != uuid(0) or prop not in ch.properties:
+                raise ValueError("BWT-GATT-Merkmale fehlen")
+        queue = asyncio.Queue(32)
+        await client.start_notify(uuid(1), lambda _, data: queue.put_nowait(bytes(data)))
+        try:
+            await client.read_gatt_char(uuid(4))
+            status = await client.read_gatt_char(uuid(3))
+            raw, head, _, _, capacity, flags, major, minor = struct.unpack_from("<IHHHHBBB", status)
+            if (major, minor, capacity) != (2, 21, 52) or raw > 210000:
+                raise ValueError("E2 nur für die geprüfte Perla 2.21 mit 52 kg freigegeben")
+            start, count, reset = window(head, since, flags & 2)
+            rows = await quarters(client, queue, start, count)
+            info = {}
+            for key in ("0201", "0401", "0402"):
+                feature = "2724" + key + "-677e-44da-8438-233d35c42735"
+                if client.services.get_characteristic(feature):
+                    info[key] = json.loads(await client.read_gatt_char(feature))
+            return {"address": address, "status": status.hex(), "start": start,
+                    "reset": reset, "rssi": signal, "words": rows, "info": info}
+        finally:
+            if client.is_connected:
+                await client.stop_notify(uuid(1))
+
+
+class Handler(BaseHTTPRequestHandler):
+    def setup(self):
+        self.request.settimeout(5)
+        super().setup()
+
+    def respond(self, code, data):
+        body = json.dumps(data).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        auth = self.headers.get("Authorization", "")
+        if not hmac.compare_digest(auth.encode(), self.server.auth):
+            return self.respond(401, {"error": "Pi-Zugangsschlüssel prüfen"})
+        if self.path not in ("/v1/scan", "/v1/read"):
+            return self.respond(404, {"error": "Unbekannte Funktion"})
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= 512:
+                raise ValueError
+            args = json.loads(self.rfile.read(size))
+            if not isinstance(args, dict):
+                raise ValueError
+            addr, since = args.get("address"), args.get("since")
+            if self.path == "/v1/read":
+                if not isinstance(addr, str) or not MAC.fullmatch(addr):
+                    raise ValueError
+                if since is not None and (type(since) is not int or not 0 <= since < SIZE):
+                    raise ValueError
+            elif args:
+                raise ValueError
+        except ValueError:
+            return self.respond(400, {"error": "Ungültige Abfrage"})
+        try:
+            data = self.server.runner.run(asyncio.wait_for(radio(addr, since), 24))
+        except TimeoutError:
+            return self.respond(504, {"error": "Bluetooth-Zeitüberschreitung"})
+        except Exception as exc:
+            return self.respond(502, {"error": str(exc) or type(exc).__name__})
+        self.respond(200, data)
+
+
+def serve(token, host="0.0.0.0", port=8765):
+    if not re.fullmatch("[0-9a-f]{64}", token):
+        raise SystemExit("BWT_TOKEN fehlt oder ungültig")
+    # Ein Bluetooth-Auftrag zur Zeit. Bleak bleibt auf derselben Ereignisschleife.
+    with asyncio.Runner() as runner, HTTPServer((host, port), Handler) as server:
+        server.runner = runner
+        server.auth = ("Bearer " + token).encode()
+        server.serve_forever()
+
+
+if __name__ == "__main__":
+    serve(os.environ.get("BWT_TOKEN", ""))

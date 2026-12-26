@@ -1,0 +1,57 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/test.php';
+
+$mac='aa:bb:cc:dd:ee:ff';
+$sample=['address'=>$mac,'status'=>'0852000002030206bc0734001202155400000000',
+    'start'=>761,'words'=>[10,1,15,0,0,0,2,9,0],'reset'=>true];
+[$v,$last]=PerlaPi::parse($mac,[],$sample,time());
+verify($v['QuarterIndex']===770 && $v['ObservedWater']===37 && $v['ObservedCycles']===0);
+verify($v['WaterSinceCycle']===-1 && $v['Salt']===5.25);
+function advancePi(array $last,array $words): array
+{
+    global $mac,$sample;
+    $head=($last['head']+count($words))%2880;
+    $sample['status']=substr_replace($sample['status'],bin2hex(pack('v',$head)),8,4);
+    return PerlaPi::parse($mac,$last,['start'=>$last['head'],'words'=>$words,'reset'=>false]+$sample,time());
+}
+[$v,$last]=advancePi($last,[0x0802,0x0803]);
+verify($v['QuarterRegen']===1 && $v['ObservedCycles']===1 && $v['CycleQuarter']===770);
+[$v,$last]=advancePi($last,[]);
+verify($v['ObservedWater']===42 && $v['ObservedCycles']===1);
+[$v,$last]=advancePi($last,[0x0801,4]);
+verify($v['ObservedCycles']===1 && $v['QuarterRegen']===0 && $v['WaterSinceCycle']===10);
+$last['head']=2879;
+[$v,$last]=advancePi($last,[0x0802,0x0803]);
+verify($v['QuarterIndex']===1 && $v['ObservedCycles']===2 && $v['WaterSinceCycle']===5);
+try {advancePi($last,[65535]);verify(false);} catch(RuntimeException $e){verify(str_contains($e->getMessage(),'Ungültige'));}
+try {PerlaPi::parse('other',[],$sample,time());verify(false);} catch(RuntimeException $e){verify(str_contains($e->getMessage(),'Gerät'));}
+
+class TestPiModule extends BWTPerla {
+    public bool $pi=true;
+    public function ReadPropertyInteger($id){return $id==='Transport' ? (int)$this->pi : 0;}
+    public function ReadPropertyString($id){
+        return ['Address'=>'aa:bb:cc:dd:ee:ff','PiHost'=>'127.0.0.1','PiToken'=>str_repeat('a',64)][$id] ?? '';
+    }
+}
+$instance=new TestPiModule();
+$instance->attr['Names']='{}';
+foreach ([true,false] as $pi) {
+    $instance->pi=$pi;
+    $form=json_decode($instance->GetConfigurationForm(),true,32,JSON_THROW_ON_ERROR);
+    $controls=array_column($form['elements'],null,'name');
+    verify($controls['PiScan']['visible']===$pi && $controls['Discover']['visible']!==$pi);
+    verify($controls['PiToken']['type']==='PasswordTextBox');
+}
+if (in_array('--mock-http',$argv,true)) {
+    $instance->pi=true;
+    $client=new PerlaPi('127.0.0.1',str_repeat('a',64));
+    verify(isset($client->scan()[$mac]));
+    $instance->Refresh();
+    verify($instance->vars['Offline']===false && $instance->vars['ObservedWater']===37);
+    $instance->Refresh();
+    verify($instance->vars['Offline']===false && $instance->vars['ObservedWater']===37);
+    verify(!str_contains($instance->GetVisualizationTile(),str_repeat('a',64)));
+    echo "HTTP OK\n";
+}
+echo "Pi OK\n";
