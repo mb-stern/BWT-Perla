@@ -51,7 +51,7 @@ verify(PerlaStatistics::forecast($s,30,1.98,$noon+86400)[1]!==$end);
 verify(PerlaStatistics::forecast([],5,1.98,$noon)===[-1,0]);
 
 
-// E3 fällt vor der E1-Markierung. Auch bei mehrfachen Abrufen nur eine Dosis buchen.
+// E3 fällt vor der E1-Markierung. Auch bei mehrfachen Abrufen die Abnahme nur einmal buchen.
 $start=strtotime('2026-12-26 13:54:32');
 $cycleDevice=new TestPiModule();
 $book=new ReflectionMethod(BWTPerla::class,'account');
@@ -68,12 +68,12 @@ $readCycle=function(array $state,int $at,array $words,int $raw) use ($cycleDevic
 verify($r['LastDrop']===0.495 && $r['LastCycleSalt']===-1.0 && $r['Salt']===4.755);
 [$r,$cycle]=$readCycle($cycle,$start+846,[],19020);
 [$r,$cycle]=$readCycle($cycle,$start+954,[0x0800|70],19020);
-verify($r['LastCycleSalt']===1.98 && $r['LastDrop']===0.495 && $r['CycleWindow']===1);
+verify($r['LastCycleSalt']===0.495 && $r['LastDrop']===0.495 && $r['CycleWindow']===1);
 verify($r['WaterSinceCycle']===70 && $r['WaterMeter']===198);
 verify(str_contains($r['CycleSalt'],'21000 → 19020'));
 foreach ([[$start+970,[]],[$start+1854,[0]],[$start+2754,[0]]] as [$at,$words]) {
     [$r,$cycle]=$readCycle($cycle,$at,$words,19020);
-    verify($r['LastCycleSalt']===1.98 && $r['Local']===3.27 && json_decode($r['Years'],true)['2026']===1.98);
+    verify($r['LastCycleSalt']===0.495 && $r['Local']===4.755 && json_decode($r['Years'],true)['2026']===0.495);
 }
 // Bereits von der vorherigen Version erfasster Fall, auch nach Jahreswechsel.
 $repair=new ReflectionMethod(BWTPerla::class,'matchCycle');
@@ -83,12 +83,19 @@ $existing=['firmware'=>'2.21','dose'=>1980,'used'=>0.495,'years'=>['2026'=>0.495
 $fixed=$existing;
 foreach ([1,2] as $_) {
     $repair->invokeArgs(null,[&$fixed]);
-    verify($fixed['pi']['lastCycleSalt']===1.98 && $fixed['years']['2026']===1.98 && $fixed['local']===3.27);
+    verify($fixed['pi']['lastCycleSalt']===0.495 && $fixed['years']['2026']===0.495 && $fixed['local']===4.755);
+}
+foreach ([18624,13080,12000] as $raw) {
+    $case=$existing;
+    $case['changes'][0]['raw']=$raw;
+    $case['changes'][0]['delta']=($raw-21000)/4000;
+    $repair->invokeArgs(null,[&$case]);
+    verify($case['pi']['lastCycleSalt']===match($raw) {18624=>0.594,13080=>1.98,default=>-1.0});
 }
 $late=$existing;
 $late['log']=[['date'=>date('c',$start+800)]];
 $repair->invokeArgs(null,[&$late]);
-verify($late['local']===4.755 && $late['used']===1.98);
+verify($late['local']===4.755 && $late['used']===0.495);
 foreach ([['correction'=>true],['from'=>$start-1900],['to'=>$start-1],['raw'=>7000],['raw'=>20000],['dose'=>0]] as $patch) {
     $bad=$existing;
     $bad['changes'][0]=$patch+$bad['changes'][0];
@@ -105,7 +112,7 @@ $cycleDevice->attr['Ledger']='{}';
 verify($values['Regenerating'] && $values['WaterMeter']===14 && $values['CyclesToday']===2);
 [$values,$s]=$readCycle($s,$noon+1800,[0x0801],19020);
 [$values,$s]=$readCycle($s,$noon+2700,[2],19020);
-verify(!$values['Regenerating'] && $values['LastCycleSalt']===1.98 && $values['WaterSinceCycle']===8);
+verify(!$values['Regenerating'] && $values['LastCycleSalt']===0.495 && $values['WaterSinceCycle']===8);
 verify($values['CyclesToday']===2 && $values['WaterMeter']===17);
 [$values,$s]=$readCycle($s,$noon+2800,[],19020);
 verify($values['WaterMeter']===17 && $values['CyclesToday']===2);

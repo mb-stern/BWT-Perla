@@ -94,24 +94,39 @@ verify(count($objects)===13 && $objects['Salt']===$before['Salt']);
 $upgraded=new SwitchFixture();
 $upgraded->ApplyChanges();
 verify(isset(json_decode($upgraded->attr['Selected'],true)['WaterMeter']));
-// Vor dem Update wurde die Vorratsdifferenz bereits als Verbrauch gebucht.
+// Vor dem Update wurde die volle Dosis statt der Vorratsabnahme gebucht.
 $mark=strtotime('2026-12-26 13:54:32');
 $upgraded->vars['Updated']=$mark+954;
 $upgraded->vars['Firmware']='2.21';
 $upgraded->vars['Capacity']=52;
 $upgraded->vars['Dose']=1.98;
 $upgraded->attr['InternalValues']=json_encode(['Firmware'=>'2.21','Capacity'=>52,'Dose'=>1.98]);
-$upgraded->attr['Ledger']=json_encode(['balanceVersion'=>2,'last'=>4.755,'local'=>4.755,'log'=>[],
-    'firmware'=>'2.21','dose'=>1980,'used'=>0.495,'years'=>['2026'=>0.495],'lastDrop'=>0.495,
-    'changes'=>[['to'=>$mark+711,'from'=>$mark+174,'raw'=>19020,'kg'=>4.755,'before'=>5.25,'delta'=>-0.495]],
-    'pi'=>['lastTime'=>$mark,'summary'=>'Abnahme 0.000 kg','lastCycleSalt'=>0]]);
+$upgraded->attr['Ledger']=json_encode(['balanceVersion'=>2,'last'=>4.755,'local'=>3.27,'log'=>[],
+    'firmware'=>'2.21','dose'=>1980,'used'=>1.98,'years'=>['2026'=>1.98],'lastDrop'=>0.495,
+    'changes'=>[['to'=>$mark+711,'from'=>$mark+174,'raw'=>19020,'kg'=>4.755,'before'=>5.25,'delta'=>-0.495,'matchedAt'=>$mark,'dose'=>1980]],
+    'pi'=>['lastTime'=>$mark,'matchedAt'=>$mark,'lastCycleSalt'=>1.98]]);
 $upgraded->config=json_encode(array_map(fn($id)=>['Ident'=>$id,'Active'=>true],
     ['LastCycleSalt','CycleSalt','Local','Years','LastDrop']));
+$later=clone $upgraded;
+$ledger=json_decode($later->attr['Ledger'],true);
+$ledger['years']['2025']=2.0;
+$ledger['years']['2026']=3.96;
+$ledger['used']=5.96;
+$ledger['local']=10.0;
+$ledger['log']=[['date'=>date('c',$mark+1800)]];
+$ledger['changes'][]=['matchedAt'=>$mark-86400,'to'=>$mark-86300,'delta'=>-1.98,'dose'=>1980];
+$later->attr['Ledger']=json_encode($ledger);
+$later->ApplyChanges();
+$after=json_decode($later->attr['Ledger'],true);
+verify($after['years']['2025']===2 && $after['years']['2026']===2.475);
+verify($after['used']===4.475 && $after['local']===10);
 foreach ([1,2] as $_) {
     $upgraded->ApplyChanges();
-    verify($upgraded->vars['LastCycleSalt']===1.98 && $upgraded->vars['LastDrop']===0.495);
-    verify(json_decode($upgraded->vars['Years'],true)['2026']===1.98);
+    verify($upgraded->vars['LastCycleSalt']===0.495 && $upgraded->vars['LastDrop']===0.495);
+    verify(json_decode($upgraded->vars['Years'],true)['2026']===0.495);
     verify(str_contains($upgraded->vars['CycleSalt'],'21000 → 19020'));
-    verify($upgraded->vars['Local']===3.27);
+    verify(json_decode($upgraded->attr['Ledger'],true)['used']===0.495);
+    verify(str_contains($upgraded->vars['CycleSalt'],'Solldosis 1.980 kg'));
+    verify($upgraded->vars['Local']===4.755);
 }
 echo "Variablenauswahl und Übernahme OK\n";

@@ -408,6 +408,26 @@ class BWTPerla extends IPSModuleStrict
 
     private function migrateBalance(array $a,string $firmware,int $capacity): array
     {
+        if (($a['balanceVersion'] ?? 0)===2) {
+            // Version 2 hat bei bestimmten E1-Treffern auf eine volle Dosis aufgerundet.
+            $booking=!empty($a['log']) ? end($a['log']) : false;
+            foreach ($a['changes'] ?? [] as $row) {
+                if (!isset($row['matchedAt'],$row['dose'],$row['delta'],$row['to']) ||
+                    !empty($row['correction']) || $row['delta']>=0 ||
+                    (int)round(-$row['delta']*4000)!==$row['dose']) continue;
+                $year=date('Y',$row['to']);
+                $full=$row['dose']/1000.0;
+                if (($a['years'][$year] ?? 0)<$full || ($a['used'] ?? 0)<$full) continue;
+                $extra=round($full+$row['delta'],5);
+                $a['years'][$year]=round($a['years'][$year]-$extra,4);
+                $a['used']=round($a['used']-$extra,4);
+                if (isset($a['local']) && (!$booking || strtotime($booking['date'])<$row['to'])) {
+                    $a['local']=round($a['local']+$extra,4);
+                }
+            }
+            unset($a['pi']['matchedAt']);
+            $a['balanceVersion']=3;
+        }
         if (!$a || isset($a['balanceVersion']) || !$capacity || $firmware==='') return $a;
         foreach ($a['changes'] ?? [] as $index=>$change) {
             $drop=round(-($change['delta'] ?? 0),4);
@@ -434,7 +454,7 @@ class BWTPerla extends IPSModuleStrict
         foreach ($a['changes'] as $key=>$row) {
             unset($a['changes'][$key]['regenerations'],$a['changes'][$key]['cycle']);
         }
-        $a['balanceVersion']=2;
+        $a['balanceVersion']=3;
         return $a;
     }
 
@@ -466,34 +486,23 @@ class BWTPerla extends IPSModuleStrict
         $before=(int)round($row['before']*4000);
         $diff=$before-$row['raw'];
         $dose=$row['dose'] ?? $a['dose'] ?? 0;
-        if ($dose<=0 || ($diff!==$dose && $diff!==4*$dose) ||
+        if ($dose<=0 || $diff<=0 || $diff>4*$dose ||
             abs($row['delta']+$diff/4000)>0.00001) return;
-        $estimate=$dose/1000.0;
-        // Der Jahreswert enthält schon die umgerechnete Bestandsabnahme.
-        // Nur die Differenz ergänzen, auch beim Update einer alten Instanz.
-        if (!isset($row['matchedAt'])) {
-            $year=date('Y',$row['to']);
-            $extra=round($estimate+$row['delta'],5);
-            if (($a['years'][$year] ?? 0)<-$row['delta'] || ($a['used'] ?? 0)<-$row['delta']) return;
-            $a['years'][$year]=round($a['years'][$year]+$extra,4);
-            $a['used']=round($a['used']+$extra,4);
-            $booking=!empty($a['log']) ? end($a['log']) : false;
-            if (isset($a['local']) && (!$booking || strtotime($booking['date'])<$row['to'])) {
-                $a['local']=max(0,round($a['local']-$extra,4));
-            }
-            $row['matchedAt']=$at;
-            $row['dose']=$dose;
-        } elseif (abs($row['matchedAt']-$at)>=900) return;
+        // account() hat die Vorratsabnahme bereits gebucht. E1 ordnet sie nur zu.
+        $estimate=-$row['delta'];
+        if (isset($row['matchedAt']) && abs($row['matchedAt']-$at)>=900) return;
+        $row['matchedAt'] ??= $at;
+        $row['dose']=$dose;
         $pi['matchedAt']=$at;
         $pi['lastCycleSalt']=$estimate;
-        $pi['summary']=sprintf('E1 · Rohwert %d → %d · Vorratsabnahme %.3f kg · Verbrauch geschätzt %.3f kg',
-            $before,$row['raw'],-$row['delta'],$estimate);
+        $pi['summary']=sprintf('E1 · Rohwert %d → %d · Verbrauch aus Vorratsabnahme ≈ %.3f kg · Solldosis %.3f kg',
+            $before,$row['raw'],$estimate,$dose/1000.0);
     }
 
     private function account(array $v,?array $quarters=null): void
     {
         $a=$this->migrateBalance($this->ledger(),$v['Firmware'],$v['Capacity']);
-        $a+=['balanceVersion'=>2,'start'=>time(),'used'=>0.0,'years'=>[],'local'=>$v['Salt'],'last'=>$v['Salt'],'log'=>[]];
+        $a+=['balanceVersion'=>3,'start'=>time(),'used'=>0.0,'years'=>[],'local'=>$v['Salt'],'last'=>$v['Salt'],'log'=>[]];
         $now=$quarters['time'] ?? time();
         if ($quarters!==null) $a['pi']=$quarters;
         $correction=self::levelSetting($v['RawSalt'],$v['Firmware'],$v['Capacity']);

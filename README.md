@@ -146,9 +146,12 @@ Für die Casa 22L mit Firmware 2.21 gilt die [Kalibrierung des Vorrats](https://
 |---|---|---|
 | Vorrat vor und nach der Regeneration | 21 000 bzw. 19 020 geteilt durch 4 000 | 5,250 bzw. 4,755 kg |
 | LastDrop, Abnahme der Vorratsanzeige | 5,250 − 4,755 | 0,495 kg |
-| LastCycleSalt, geschätzter Verbrauch | Solldosis 1 980 g geteilt durch 1 000 | 1,980 kg |
+| LastCycleSalt, geschätzter Verbrauch | Vorratsabnahme mit passender E1-Markierung | 0,495 kg |
+| Dose, Solldosis bei voller Regeneration | 1 980 g geteilt durch 1 000 | 1,980 kg |
 
-Die tatsächliche Salzmenge wird nicht gewogen. Bei einer Rohwertdifferenz von genau einer Solldosis in Gramm oder dem Vierfachen verwendet das Modul mit passender Markierung eine volle Solldosis als Schätzung. Die unterschiedliche Skalierung bleibt in CycleSalt sichtbar. Ohne Zuordnung bleibt für die Jahresbilanz die beobachtete Vorratsabnahme massgebend. Die Jahresbilanz und der lokale Vorrat berücksichtigen nur die Differenz zur bereits gebuchten Menge. Eine spätere lokale Buchung hat Vorrang. Beim Update wird die letzte Markierung anhand des noch vorhandenen Verlaufs geprüft. Wiederholte Abfragen buchen sie nicht erneut. Archivwerte bleiben unverändert.
+Die tatsächliche Salzmenge wird nicht gewogen. Bei Firmware 2.21 ordnet das Modul eindeutige Vorratsabnahmen bis zur vollen Solldosis einer passenden E1-Markierung zu. So lassen sich auch Teilmengen berücksichtigen. Die Jahresbilanz erfasst Vorratsabnahmen bereits beim Auslesen, ausgenommen erkannte manuelle Korrekturen. Eine spätere E1-Markierung ändert die Summe nicht.
+
+Beim Update verrechnet das Modul frühere Aufschläge auf die volle Solldosis einmalig im jeweiligen Verbrauchsjahr, soweit sie im internen Salzverlauf noch belegt sind. Im Beispiel sinkt die Buchung um 1,485 kg auf 0,495 kg. Eine spätere lokale Buchung hat Vorrang. Archivwerte bleiben unverändert.
 
 Die Schätzung der Reichweite folgt dem Prinzip des [Referenzprojekts](https://github.com/Micka41/bwt-aqa-perla-ble). Aus den erkannten Regenerationen je Tag und der Dosis pro voller Regeneration ergibt sich der geschätzte Tagesbedarf. Grundlage sind die E1-Intervalle im begrenzten Zeitfenster. Es werden keine Gerätetage aus dem Langzeitspeicher geladen. Mindestens zwei Tage und ein Start sind erforderlich. Die Schätzung kann bei Teilregenerationen abweichen. Das Nachfülldatum bleibt nach der Initialisierung bis zur nächsten relevanten Änderung stabil.
 
