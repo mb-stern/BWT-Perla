@@ -121,7 +121,7 @@ Der Dienst abonniert E1, liest E4 und E3, prüft das Geräteformat und fordert �
 | CyclesToday, PowerCutsToday | Heute erkannte Regenerationsmarkierungen und Stromunterbrechungen |
 | LastRegenAt, CycleQuarter | Geschätzter Beginn des markierten Intervalls und Index im Ringspeicher |
 | CycleWindow | Im verfügbaren Fenster erkannte Regenerationen |
-| WaterSinceCycle | Liter ab dem letzten markierten Intervall, einschliesslich dieses Intervalls |
+| WaterSinceCycle | Wasser seit letzter Regeneration einschliesslich der Viertelstunde, in der die Perla sie gemeldet hat |
 | CycleAverage | Mittlere Literzahl zwischen zwei Regenerationsmarkierungen |
 | SaltPerM3 | Rechnerischer Salzbedarf in kg/m³ bei voller Dosis |
 | FrequentRegen | Letzter Abstand zwischen zwei Markierungen ungewöhnlich kurz |
@@ -153,7 +153,7 @@ Beim Update verrechnet das Modul frühere Aufschläge auf die volle Solldosis ei
 
 Die Schätzung der Reichweite folgt dem Prinzip des [Referenzprojekts](https://github.com/Micka41/bwt-aqa-perla-ble). Aus den erkannten Regenerationen je Tag und der Dosis pro voller Regeneration ergibt sich der geschätzte Tagesbedarf. Grundlage sind die E1-Intervalle im begrenzten Zeitfenster. Es werden keine Gerätetage aus dem Langzeitspeicher geladen. Mindestens zwei Tage und ein Start sind erforderlich. Die Schätzung kann bei Teilregenerationen abweichen. Das Nachfülldatum bleibt nach der Initialisierung bis zur nächsten relevanten Änderung stabil.
 
-### Wasser ab der letzten Regenerationsmarkierung
+### Wasser seit letzter Regeneration
 
 Die Kachel summiert die gemeldeten Liter ab der letzten E1-Markierung einschliesslich der markierten Viertelstunde. Ohne Markierung bleibt die Angabe offen. Die Bluetooth-Daten liefern weder die Restkapazität des Harzes noch den nächsten Regenerationstermin. Aus dem mittleren Verbrauch zwischen Regenerationen lassen sich diese Werte nicht zuverlässig ableiten. Die bisherigen Variablen RemainingSoftWater und NextRegenAt werden nicht mehr aktualisiert. Bereits angelegte Objekte bleiben erhalten.
 
@@ -189,7 +189,7 @@ Unter **Instanzkonfiguration → Variablen** die Liste nach Namen filtern, in de
 
 | Neue Instanz | Standardmässig aktiviert |
 |---|---|
-| Raspberry Pi und ESP32 | Salzvorrat, Füllstand, Reichweite in Tagen, Salzalarm, Salzmangel, geringe Reichweite, Kommunikationsstörung, letzter Erfolg, Wasser heute, letzte Regenerationsmarkierung und Wasser ab diesem Intervall |
+| Raspberry Pi und ESP32 | Salzvorrat, Füllstand, Reichweite in Tagen, Salzalarm, Salzmangel, geringe Reichweite, Kommunikationsstörung, letzter Erfolg, Wasser heute, letzte Regeneration und Wasser seit letzter Regeneration |
 
 Neue Instanzen erstellen **11 Variablen**. Nach einem Update bleiben bisher angelegte Variablen zunächst aktiv. **Standardauswahl** setzt die Häkchen im Formular zurück. Vor dem Übernehmen weitere benötigte Werte ergänzen, etwa den fortlaufenden Wasserzähler für das Archiv oder Warnungen für InfoCenter.
 

@@ -23,7 +23,8 @@ const data = {Salt:5.25,Level:10.1,Capacity:52,Annual:0,QuarterRegen:1,QuarterWa
 render(data);
 assert.equal(elements.pi.hidden,false);
 assert.ok(JSON.stringify(elements.quarters).includes('9 l'));
-assert.doesNotMatch(page,/RemainingSoftWater|NextRegenAt/);
+assert.doesNotMatch(page,/RemainingSoftWater|NextRegenAt|Letztes Intervall|Keine Markierung/);
+assert.match(JSON.stringify(elements.quarters),/Wasser seit letzter Regeneration/);
 assert.ok(JSON.stringify(elements.statistics).includes('1.345 kg/m³'));
 assert.ok(JSON.stringify(elements.statistics).includes('Erhöht'));
 assert.equal(elements.pct.textContent,'10.1 %');

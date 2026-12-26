@@ -6,20 +6,21 @@ require_once __DIR__.'/Pi.php';
 class BWTPerla extends IPSModuleStrict
 {
     private const OLD_NAMES = [
-        'CycleSalt'=>'Letzter Hinweis auf Regeneration (geschätzt)',
-        'Regenerating'=>'Regeneration im letzten Intervall',
-        'LastRegenAt'=>'Letzte Regeneration (Beginn geschätzt)',
+        'QuarterRegen'=>'Regenerationsbit letzte Viertelstunde',
+        'CycleSalt'=>['Letzter Hinweis auf Regeneration (geschätzt)','Salzvergleich zur E1-Markierung'],
+        'Regenerating'=>['Regeneration im letzten Intervall','Regeneration im letzten Intervall markiert'],
+        'LastRegenAt'=>['Letzte Regeneration (Beginn geschätzt)','Letzte Regeneration (markiertes Intervall ab)'],
         'LastCycleSalt'=>'Salzabnahme letzte Regeneration',
         'CycleWindow'=>'Regenerationsstarts im Zeitfenster',
-        'CycleQuarter'=>'Letzter Regenerationsstart (Viertelstundenindex)',
-        'WaterSinceCycle'=>'Wasser seit Regenerationsbeginn',
+        'CycleQuarter'=>['Letzter Regenerationsstart (Viertelstundenindex)','Letzte Regenerationsmarkierung (Viertelstundenindex)'],
+        'WaterSinceCycle'=>['Wasser seit Regenerationsbeginn','Wasser ab markiertem Intervall'],
         'Dose'=>'Salz je Regeneration',
     ];
 
     private const FIELDS = [
         'Salt'=>['Float','Salzvorrat Gerät'], 'Level'=>['Float','Füllstand berechnet'],
         'RawSalt'=>['Integer','Salzrohwert'],
-        'CycleSalt'=>['String','Salzvergleich zur E1-Markierung'],
+        'CycleSalt'=>['String','Salzvergleich bei letzter Regeneration'],
         'SaltEvent'=>['String','Letzte Änderung des Salzvorrats'],
         'SaltChanges'=>['String','Salzverlauf Gerät'],
         'MinSalt'=>['Float','Niedrigster beobachteter Salzvorrat'],
@@ -48,10 +49,10 @@ class BWTPerla extends IPSModuleStrict
         'WaterYesterday'=>['Integer','Wasser gestern'],
         'WaterWeek'=>['Integer','Wasser letzte sieben abgeschlossene Tage'],
         'DailyMean'=>['Float','Tagesmittel Wasser (bis 30 Tage)'],
-        'Regenerating'=>['Boolean','Regeneration im letzten Intervall markiert'],
+        'Regenerating'=>['Boolean','Regeneration in der letzten Viertelstunde erkannt'],
         'CyclesToday'=>['Integer','Regenerationen heute'],
         'PowerCutsToday'=>['Integer','Stromunterbrechungen heute'],
-        'LastRegenAt'=>['Integer','Letzte Regeneration (markiertes Intervall ab)'],
+        'LastRegenAt'=>['Integer','Letzte Regeneration (Zeitpunkt ca.)'],
         'LastCycleSalt'=>['Float','Salzverbrauch letzte Regeneration (geschätzt)'],
         'CycleAverage'=>['Float','Mittlerer Wasserverbrauch zwischen Regenerationen'],
         'CycleWindow'=>['Integer','Regenerationen im Zeitfenster'],
@@ -61,10 +62,10 @@ class BWTPerla extends IPSModuleStrict
         'DayRollover'=>['String','Tageswechsel der Perla geschätzt'],
         'SampleCount'=>['Integer','Viertelstunden im Zeitfenster'],
         'PeriodStatus'=>['String','Viertelstundenstatus'],
-        'QuarterRegen'=>['Integer','Regenerationsbit letzte Viertelstunde'],
+        'QuarterRegen'=>['Integer','Regeneration in der letzten Viertelstunde (Rohwert)'],
         'QuarterWater'=>['Integer','Wasser letzte Viertelstunde'],
-        'CycleQuarter'=>['Integer','Letzte Regenerationsmarkierung (Viertelstundenindex)'],
-        'WaterSinceCycle'=>['Integer','Wasser ab markiertem Intervall']
+        'CycleQuarter'=>['Integer','Letzte Regeneration (Speicherindex)'],
+        'WaterSinceCycle'=>['Integer','Wasser seit letzter Regeneration']
     ];
 
     private const STANDARD = [
@@ -237,7 +238,7 @@ class BWTPerla extends IPSModuleStrict
             $variable=$this->GetIDForIdent($id);
             // Nur frühere Standardnamen anpassen. Eigene Namen bleiben erhalten.
             $unit=$id==='Years' ? 'kg' : (self::UNITS[$id][0] ?? '');
-            if ((isset(self::OLD_NAMES[$id]) && IPS_GetName($variable)===self::OLD_NAMES[$id]) ||
+            if ((isset(self::OLD_NAMES[$id]) && in_array(IPS_GetName($variable),(array)self::OLD_NAMES[$id],true)) ||
                 ($unit!=='' && IPS_GetName($variable)===$name.' ('.$unit.')') ||
                 ($id==='CycleSalt' && IPS_GetName($variable)==='Salzvergleich bei erkannter Regeneration')) {
                 IPS_SetName($variable,$name);
@@ -467,7 +468,7 @@ class BWTPerla extends IPSModuleStrict
         if (isset($pi['matchedAt']) && abs($pi['matchedAt']-$at)<900) return;
         unset($pi['matchedAt'],$pi['startRaw'],$pi['interrupted']);
         $pi['lastCycleSalt']=-1.0;
-        $pi['summary']='E1 · Regeneration markiert · keine eindeutige Salzabnahme';
+        $pi['summary']='Regeneration erkannt · keine eindeutige Salzabnahme';
         $hits=[];
         foreach ($a['changes'] ?? [] as $i=>$row) {
             // Höchstens eine weitere Viertelstunde bis zur nächsten Statusabfrage.

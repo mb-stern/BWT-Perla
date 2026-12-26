@@ -4,8 +4,8 @@ require __DIR__.'/pi.php';
 
 $objects=[];
 function IPS_GetObjectIDByIdent($id,$parent){global $objects;return $objects[$id] ?? false;}
-function IPS_GetName($id){return 'Eigener Name';}
-function IPS_SetName($id,$name){throw new RuntimeException('Eigener Name überschrieben');}
+function IPS_GetName($id){global $names;return $names[$id] ?? 'Eigener Name';}
+function IPS_SetName($id,$name){global $names;verify(isset($names[$id]));$names[$id]=$name;}
 
 class SwitchFixture extends TestPiModule
 {
@@ -53,6 +53,11 @@ verify(count($objects)===11 && !isset($objects['Capacity']) && !isset($objects['
 $f->pi=true;
 $f->ApplyChanges();
 verify(count($objects)===11 && isset($objects['WaterSinceCycle']) && !isset($objects['RefillAt']));
+$names=[$objects['WaterSinceCycle']=>'Wasser ab markiertem Intervall',$objects['LastRegenAt']=>'Letzte Regeneration (markiertes Intervall ab)'];
+$f->ApplyChanges();
+verify($names[$objects['WaterSinceCycle']]==='Wasser seit letzter Regeneration');
+verify($names[$objects['LastRegenAt']]==='Letzte Regeneration (Zeitpunkt ca.)');
+$names=[];
 $form=json_decode($f->GetConfigurationForm(),true);
 $panel=array_values(array_filter($form['elements'],fn($item)=>($item['caption'] ?? '')==='Variablen'))[0];
 $list=$panel['items'][2];

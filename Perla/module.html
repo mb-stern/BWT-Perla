@@ -121,23 +121,22 @@ function handleMessage(raw){
  if(d.Pi) {
   rows('quarters',[
    ['Wasser heute',val(d.WaterToday,'l')],
-   ['Markiertes Intervall ab ≈',date(d.LastRegenAt)],
-   ['Wasser ab markiertem Intervall',val(d.WaterSinceCycle,'l')],
-   ['Letztes Intervall',d.QuarterRegen===1?'Regeneration markiert':d.QuarterRegen===0?'Keine Markierung':'–'],
+   ['Letzte Regeneration ≈',date(d.LastRegenAt)],
+   ['Wasser seit letzter Regeneration',val(d.WaterSinceCycle,'l')],
    ['Nachfüllen ≈',d.RefillAt>0?new Date(d.RefillAt*1000).toLocaleDateString('de-CH'):'–']
   ]);
   rows('statistics',[
    ['Wasser gestern',val(d.WaterYesterday,'l')],
    ['7 Tage bis gestern',val(d.WaterWeek,'l')],
    ['Tagesmittel · bis 30 Tage',val(d.DailyMean,'l')],
-   ['Wasser · letztes Intervall',val(d.QuarterWater,'l')],
+   ['Wasser letzte Viertelstunde',val(d.QuarterWater,'l')],
    ['Wasserzähler',val(d.WaterMeter,'l')],
    ['Zwischen Regenerationen Ø',val(d.CycleAverage,'l')],
    ['Salzverbrauch ≈',val(d.SaltPerM3,'kg/m³')],
    ['Letzte Nacht · 0 bis 5 Uhr',val(d.NightWater,'l')],
    ['Vornächte · Median',val(d.NightMedian,'l')],
    ['Nachtverbrauch',d.NightMedian>=0?(d.HighNightWater?'Erhöht':'Unauffällig'):'–'],
-   ['Abstand der Markierungen',d.CycleWindow>=4?(d.FrequentRegen?'Auffällig kurz':'Unauffällig'):'–'],
+   ['Abstand zwischen Regenerationen',d.CycleWindow>=4?(d.FrequentRegen?'Auffällig kurz':'Unauffällig'):'–'],
    ['Regenerationen heute',val(d.CyclesToday,'')],
    ['Regenerationen im Zeitfenster',val(d.CycleWindow,'')],
    ['Salzverbrauch letzter Zyklus ≈',val(d.LastCycleSalt,'kg')],
