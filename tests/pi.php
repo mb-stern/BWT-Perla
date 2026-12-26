@@ -42,6 +42,8 @@ foreach ([true,false] as $pi) {
     $form=json_decode($instance->GetConfigurationForm(),true,32,JSON_THROW_ON_ERROR);
     $controls=array_column($form['elements'],null,'name');
     verify(isset($controls['PiScan']) && !isset($controls['Discover']) && !isset($controls['Shelly']));
+    $scalePanel=array_values(array_filter($form['elements'],fn($item)=>($item['caption']??'')==='Salzskala für die Kachel'))[0];
+    verify(array_column($scalePanel['items'],'name')===['ScaleHeight','ScaleMax']);
     verify($controls['Receiver']['width']==='260px');
     verify(array_column($controls['Receiver']['options'],'value')===[1,2]);
     verify($controls['Receiver']['options'][1]['caption']==='ESP32 (ESPHome)');

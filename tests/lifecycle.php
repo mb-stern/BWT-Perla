@@ -87,6 +87,7 @@ $copy->attr=$f->attr;
 $copy->config=$f->config;
 $copy->vars=$f->vars;
 $tile=json_decode($payload->invoke($copy),true);
+verify($tile['ScaleHeight']===0 && $tile['ScaleMax']===0);
 verify($tile['Capacity']===52 && $tile['Salt']===4.25 && $tile['WaterMeter']===172);
 $copy->StandardVariables();
 $defaults=json_decode($copy->formUpdates['Variables']['values'],true);

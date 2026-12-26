@@ -200,6 +200,8 @@ class BWTPerla extends IPSModuleStrict
         $this->RegisterPropertyInteger('Minutes',15);
         $this->RegisterPropertyBoolean('Manage',false);
         $this->RegisterPropertyInteger('MinPercent',10);
+        $this->RegisterPropertyInteger('ScaleHeight',0);
+        $this->RegisterPropertyInteger('ScaleMax',0);
         $this->RegisterPropertyInteger('MinDays',14);
         $this->RegisterAttributeString('Names','{}');
         $this->RegisterAttributeString('Ledger','{}');
@@ -332,6 +334,12 @@ class BWTPerla extends IPSModuleStrict
             ['type'=>'NumberSpinner','name'=>'MinPercent','caption'=>'Salzwarnung bei oder unter (%)','minimum'=>0,'maximum'=>100],
             ['type'=>'NumberSpinner','name'=>'MinDays','caption'=>'Reichweitenwarnung ab (Tage)','minimum'=>0],
             ['type'=>'CheckBox','name'=>'Manage','caption'=>'Lokale Salzverwaltung aktivieren'],
+            ['type'=>'ExpansionPanel','caption'=>'Salzskala für die Kachel','expanded'=>false,'items'=>[
+                ['type'=>'Label','caption'=>'Für die lineare Schätzung beide Werte eintragen. Die Höhe vom Boden bis zur höchsten Stufe messen. Der Behälterrand ist keine Füllvorgabe.'],
+                ['type'=>'NumberSpinner','name'=>'ScaleHeight','caption'=>'Innenhöhe bis zur höchsten Stufe (cm)','minimum'=>0],
+                ['type'=>'NumberSpinner','name'=>'ScaleMax','caption'=>'Höchste Stufe am Gerät','minimum'=>0],
+                ['type'=>'Label','caption'=>'Beide Werte auf 0 lassen, um die bisherige Tabelle der Casa 22L zu verwenden.']
+            ]],
             ['type'=>'ExpansionPanel','caption'=>'Variablen','expanded'=>false,'items'=>[
                 ['type'=>'Label','caption'=>'Standardauswahl mit 12 Basiswerten und 10 weiteren Gerätewerten. Abgewählte Werte bleiben in der Kachel verfügbar. Abgewählte Objekte erhalten keine neuen Werte.'],
                 ['type'=>'Button','caption'=>'Standardauswahl','onClick'=>'BWTP_StandardVariables($id);'],
@@ -649,6 +657,8 @@ class BWTPerla extends IPSModuleStrict
         $data=[];
         foreach ($this->fields() as $id=>$_) $data[$id]=$this->reading($id);
         $data['Pi']=true;
+        $data['ScaleHeight']=$this->ReadPropertyInteger('ScaleHeight');
+        $data['ScaleMax']=$this->ReadPropertyInteger('ScaleMax');
         $data['Manage']=$this->ReadPropertyBoolean('Manage');
         return json_encode($data,JSON_HEX_TAG|JSON_INVALID_UTF8_SUBSTITUTE);
     }

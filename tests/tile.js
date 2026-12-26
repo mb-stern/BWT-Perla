@@ -70,6 +70,24 @@ for(const kg of [-1,53,NaN]){
  e.total.valueAsNumber=kg;e.total.oninput();
  assert.ok(!e.setting.textContent.includes('Stufe'));
 }
+for(const [h,max,cm,expected] of [[60,30,35,18],[60,30,30,15],[60,30,60,30],[60,30,0,0],[60,20,30,10],[40,16,30,12]]){
+ render({...sample,ScaleHeight:h,ScaleMax:max});
+ assert.equal(e.kgScale.hidden,max!==30);
+ assert.equal(e.levels.children.length,max===30?11:0);
+ e.heightCm.valueAsNumber=cm;e.heightCm.oninput();
+ assert.equal(e.fromHeight.textContent,'≈ Stufe '+expected);
+ e.heightCm.valueAsNumber=h+1;e.heightCm.oninput();
+ assert.equal(e.fromHeight.textContent,'0 bis '+h+' cm eingeben');
+}
+render({...sample,ScaleHeight:60,ScaleMax:30});
+e.total.valueAsNumber=26.25;e.total.oninput();
+assert.equal(e.setting.textContent,'≈ Stufe 15 · ca. 30 cm');
+render({...sample,ScaleHeight:60,ScaleMax:30,Capacity:30});
+assert.equal(e.kgScale.hidden,true);
+for(const config of [{ScaleMax:20},{ScaleHeight:60}]){
+ render({...sample,...config});
+ assert.equal(e.scale.hidden,true);
+}
 render({...sample,Capacity:30});
 assert.equal(e.scale.hidden,true);
 assert.equal(e.panel.hidden,true);

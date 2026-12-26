@@ -45,14 +45,16 @@ footer{flex-wrap:wrap;margin:12px 0}summary{padding:8px 0}
 <footer><button id="refresh">↻ Aktualisieren</button><button hidden id="refill">+ Salz nachfüllen</button></footer>
 <div id="panel" hidden>
 <div id="scale" hidden>
-<b>Perla · 52 kg · Stufen 0–30</b>
+<b id="scaleTitle"></b>
+<div id="kgScale">
 <div>Rest und Sackgewicht zusammenzählen.</div>
 <table><thead><tr><th>Gesamtvorrat</th><th>Höhe ≈</th><th>Stufe ≈</th></tr></thead><tbody id="levels"></tbody></table>
 <label for="total">Eigener Gesamtvorrat in kg</label>
 <input id="total" type="number" min="0" max="52" step="any" placeholder="kg"><output id="setting" for="total" aria-live="polite"></output>
-<label for="heightCm">Oder gemessene Salzhöhe in cm</label>
+</div>
+<label for="heightCm">Gemessene Salzhöhe in cm</label>
 <input id="heightCm" type="number" min="0" max="59.9" step="0.1" placeholder="cm"><output id="fromHeight" for="heightCm" aria-live="polite"></output>
-<p><small>25 kg erhöhten den Stand von 3 auf etwa 35 cm. Höhen ausserhalb von 3–35 cm sind hochgerechnet. Ab der gemessenen Vorderkante (60 cm) entfällt die Höhenangabe. Die Tabelle dient nur zum Einstellen des vorhandenen Vorrats.</small></p>
+<p><small id="scaleNote"></small></p>
 </div>
 <div id="booking" hidden>
 <b>Lokale Salzverwaltung</b><br>
@@ -84,16 +86,38 @@ function cancel(){el('confirm').hidden=true;pending=null}
 const levelFor=kg=>Math.min(30,Math.round(kg/1.75));
 // Nur die Höhendifferenz wurde gemessen. Die absolute Höhe setzt einen gleichmässigen Querschnitt voraus.
 const cmPerKg=(35-3)/25;
+let height=0,steps=0,custom=false;
 function heightFor(kg){
+ if(custom)return fmt(Math.round(kg/1.75*height/steps*10)/10)+' cm';
  const cm=Math.round(kg*cmPerKg);
  return cm<60?cm+' cm':'–';
 }
-for(const kg of [5,10,15,20,25,30,35,40,45,50,52]){
- const row=document.createElement('tr');
- for(const value of [kg+' kg',heightFor(kg),String(levelFor(kg))]){
-  const cell=document.createElement('td');cell.textContent=value;row.append(cell);
+function setupScale(d){
+ const h=d.ScaleHeight||0, max=d.ScaleMax||0;
+ const casa=d.Firmware==='2.21'&&d.Capacity===52;
+ if(height!==h||steps!==max){
+  el('total').value=el('heightCm').value='';
+  el('setting').textContent=el('fromHeight').textContent='';
  }
- el('levels').append(row);
+ height=h;steps=max;
+ custom=height>0&&steps>0;
+ const legacy=!height&&!steps&&casa;
+ const kgScale=legacy||(custom&&casa&&steps===30);
+ el('kgScale').hidden=!kgScale;
+ el('heightCm').max=custom?height:59.9;
+ el('scaleTitle').textContent=custom?'Salzskala · 0–'+steps+' Stufen':'Perla · 52 kg · Stufen 0–30';
+ el('scaleNote').textContent=custom?
+  'Lineare Schätzung mit '+fmt(height)+' cm für '+steps+' Stufen (ca. '+fmt(height/steps)+' cm je Stufe). Die Höhe ist keine Füllvorgabe.':
+  '25 kg erhöhten den Stand von 3 auf etwa 35 cm. Höhen ausserhalb von 3–35 cm sind hochgerechnet. Ab der gemessenen Vorderkante (60 cm) entfällt die Höhenangabe.';
+ el('levels').replaceChildren();
+ if(kgScale)for(const kg of [5,10,15,20,25,30,35,40,45,50,52]){
+  const row=document.createElement('tr');
+  for(const value of [kg+' kg',heightFor(kg),String(levelFor(kg))]){
+   const cell=document.createElement('td');cell.textContent=value;row.append(cell);
+  }
+  el('levels').append(row);
+ }
+ return legacy||custom;
 }
 el('total').oninput=()=>{
  el('heightCm').value='';el('fromHeight').textContent='';
@@ -103,6 +127,10 @@ el('total').oninput=()=>{
 el('heightCm').oninput=()=>{
  el('total').value='';el('setting').textContent='';
  const cm=el('heightCm').valueAsNumber, kg=cm/cmPerKg;
+ if(custom){
+  el('fromHeight').textContent=!Number.isFinite(cm)?'':cm<0||cm>height?'0 bis '+fmt(height)+' cm eingeben':'≈ Stufe '+Math.round(cm*steps/height);
+  return;
+ }
  el('fromHeight').textContent=!Number.isFinite(cm)?'':cm<0||cm>59.9?'0 bis 59,9 cm eingeben':'≈ '+fmt(Math.round(kg*10)/10)+' kg · Stufe '+levelFor(kg);
 };
 function handleMessage(raw){
@@ -173,7 +201,7 @@ function handleMessage(raw){
     (r.correction?' · Korrektur, kein Verbrauch':r.possibleRefill?' · Nachfüllung oder Korrektur (+'+fmt(r.delta)+' kg)':r.possibleCycle?' · mögliche Regeneration':r.delta!=null?' ('+(r.delta>0?'+':'')+fmt(r.delta)+' kg)':' · Start')
  ]));
  el('history').textContent=JSON.parse(d.History||'[]').reverse().map(r=>new Date(r.date).toLocaleString('de-CH')+' · '+(r.action==='Correct'?'Korrektur':'Nachfüllung')+' '+fmt(r.kg)+' kg').join('\n');
- const scale=d.Firmware==='2.21'&&d.Capacity===52;
+ const scale=setupScale(d);
  el('scale').hidden=!scale;
  el('booking').hidden=!local;
  el('refill').hidden=!local&&!scale;
