@@ -163,7 +163,7 @@ final class PerlaStatistics
         $v['LastRegenAt']=$s['lastTime'] ?? 0;
         $v['CycleAverage']=$starts>1 ? round($between/($starts-1),1) : -1.0;
         $v['CycleWindow']=$starts;
-        self::estimates($v,$times,$nights,$since,$end);
+        self::estimates($v,$times,$nights);
         $v['QuarterPhase']=$s['phase'];
         $v['DayRollover']=$s['rollover'] ?? 'Noch unbekannt';
         $v['SampleCount']=$length;
@@ -179,15 +179,10 @@ final class PerlaStatistics
         return ($values[intdiv($n-1,2)]+$values[intdiv($n,2)])/2;
     }
 
-    private static function estimates(array &$v,array $times,array $nights,int $since,int $end): void
+    private static function estimates(array &$v,array $times,array $nights): void
     {
         $volume=$v['CycleAverage'];
         $v['SaltPerM3']=$volume>0 && $v['Dose']>0 ? round(1000*$v['Dose']/$volume,3) : -1.0;
-        $left=$volume>0 && $since>=0 && !$v['Regenerating'] ? max(0,(int)round($volume-$since)) : -1;
-        $v['RemainingSoftWater']=$left;
-        $v['NextRegenAt']=$left>0 && $v['DailyMean']>0
-            ? (int)ceil(($end+$left*86400/$v['DailyMean'])/3600)*3600 : 0;
-
         $gaps=[];
         for ($i=1; $i<count($times); ++$i) $gaps[]=$times[$i]-$times[$i-1];
         $latest=array_pop($gaps);

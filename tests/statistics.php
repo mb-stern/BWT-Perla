@@ -166,7 +166,7 @@ verify(str_contains($device->vars['SaltEvent'],'Korrektur') && $device->vars['An
 $data=array_fill(0,2880,1);
 foreach ([2160,2448,2736] as $i) $data[$i]|=0x0800;
 [$v,$s]=bootstrap($noon,$data);
-verify($v['RemainingSoftWater']===144 && $v['NextRegenAt']===$noon+36*3600);
+verify(!array_key_exists('RemainingSoftWater',$v) && !array_key_exists('NextRegenAt',$v));
 verify($v['SaltPerM3']===6.875 && !$v['FrequentRegen']);
 verify($v['NightWater']===20 && $v['NightMedian']===20.0 && !$v['HighNightWater']);
 $data[2832]+=21;
@@ -174,15 +174,15 @@ $data[2840]|=0x0800;
 [$v,$s]=bootstrap($noon,$data);
 verify($v['FrequentRegen'] && $v['NightWater']===41 && $v['HighNightWater']);
 [$v,$s]=frame($s,$noon+900,[2048]);
-verify($v['NextRegenAt']===0 && $v['RemainingSoftWater']===-1);
+verify($v['Regenerating']);
 $data=array_fill(0,2880,0);
 $data[200]=$data[300]=2048;
 [$v,$s]=bootstrap($noon,$data);
-verify($v['SaltPerM3']===-1.0 && $v['NextRegenAt']===0 && $v['RemainingSoftWater']===-1);
+verify($v['SaltPerM3']===-1.0);
 $data[210]=10;
 $data[420]=11;
 [$v,$s]=bootstrap($noon,$data);
-verify($v['RemainingSoftWater']===0 && $v['NextRegenAt']===0);
+verify($v['WaterSinceCycle']===11);
 foreach (['2026-03-29'=>16,'2026-10-25'=>24] as $date=>$litres) {
     [$v,$s]=bootstrap(strtotime($date.' 05:00'),array_fill(0,2880,1));
     verify($v['NightWater']===$litres);

@@ -100,7 +100,7 @@ Die getrennten Pfade `/v1/esp32/scan` und `/v1/esp32/read` verhindern, dass ein 
 
 ### Auswertung für beide Empfänger
 
-**Wenn der Status „BWT-Dienst aktualisieren“ meldet**, den Installationsblock oben erneut ausführen. Zeigt der Dienst bereits das vollständige Zeitfenster an, genügt für die neuen Prognosen ein Modulupdate. Die vorhandene Instanz, Bluetooth-Adresse und der Zugangsschlüssel bleiben nutzbar. Ein älterer Dienst liefert nur ein verkürztes Zeitfenster. In diesem Fall erscheint „BWT-Dienst aktualisieren“ in der Instanz.
+**Wenn der Status „BWT-Dienst aktualisieren“ meldet**, den Installationsblock oben erneut ausführen. Zeigt der Dienst bereits das vollständige Zeitfenster an, genügt für die Auswertung ein Modulupdate. Die vorhandene Instanz, Bluetooth-Adresse und der Zugangsschlüssel bleiben nutzbar. Ein älterer Dienst liefert nur ein verkürztes Zeitfenster. In diesem Fall erscheint „BWT-Dienst aktualisieren“ in der Instanz.
 
 Der Dienst abonniert E1, liest E4 und E3, prüft das Geräteformat und fordert über E2 mit READ_BUFFER abgeschlossene Viertelstunden an. Er liest zusätzlich die verfügbaren JSON-Merkmale 0201, 0401 und 0402. Der JSON-Lesezeiger bleibt unverändert. Die Verbindung wird nach jedem Abruf getrennt. Eine HTTP-Funktion für Einstellungen oder den Start einer Regeneration gibt es nicht.
 
@@ -123,8 +123,6 @@ Der Dienst abonniert E1, liest E4 und E3, prüft das Geräteformat und fordert �
 | CycleWindow | Im verfügbaren Fenster erkannte Regenerationen |
 | WaterSinceCycle | Liter ab dem letzten markierten Intervall, einschliesslich dieses Intervalls |
 | CycleAverage | Mittlere Literzahl zwischen zwei Regenerationsmarkierungen |
-| RemainingSoftWater | Geschätzte Restmenge in Litern bis zum mittleren Zyklusverbrauch |
-| NextRegenAt | Geschätzter Zeitpunkt der nächsten Regeneration |
 | SaltPerM3 | Rechnerischer Salzbedarf in kg/m³ bei voller Dosis |
 | FrequentRegen | Letzter Abstand zwischen zwei Markierungen ungewöhnlich kurz |
 | NightWater, NightMedian | Liter der letzten abgeschlossenen Nacht und Median der vorherigen Nächte |
@@ -155,11 +153,9 @@ Beim Update verrechnet das Modul frühere Aufschläge auf die volle Solldosis ei
 
 Die Schätzung der Reichweite folgt dem Prinzip des [Referenzprojekts](https://github.com/Micka41/bwt-aqa-perla-ble). Aus den erkannten Regenerationen je Tag und der Dosis pro voller Regeneration ergibt sich der geschätzte Tagesbedarf. Grundlage sind die E1-Intervalle im begrenzten Zeitfenster. Es werden keine Gerätetage aus dem Langzeitspeicher geladen. Mindestens zwei Tage und ein Start sind erforderlich. Die Schätzung kann bei Teilregenerationen abweichen. Das Nachfülldatum bleibt nach der Initialisierung bis zur nächsten relevanten Änderung stabil.
 
-### Wie zuverlässig sind die Prognosen?
+### Wasser ab der letzten Regenerationsmarkierung
 
-Ab zwei erkannten Regenerationen zieht das Modul vom mittleren Verbrauch zwischen den Markierungen die Liter ab der letzten Markierung ab. Bei 1 472 l im Mittel und 885 l seit dem Start bleiben rechnerisch **587 l**. Bei 211,8 l pro Tag wären das rund **2,8 Tage** ab Ende des letzten Intervalls. Der Zeitpunkt wird auf die nächste volle Stunde aufgerundet. Die Restmenge ist ein Erfahrungswert. Die tatsächliche Harzkapazität und den programmierten Startzeitpunkt liest das Modul nicht aus.
-
-Bei gesetztem Bit im letzten Intervall oder ohne brauchbaren Zyklusmittelwert bleiben beide Prognosen offen. Ist der Mittelwert bereits erreicht, zeigt die Restmenge 0 l. Ohne positive Restmenge oder positiven Tagesverbrauch bleibt der Termin offen. Manuelle Starts, zeitgesteuerte Regenerationen und geänderte Wasserhärte können die Schätzung verschieben. Eine am Display laufende Regeneration wird erst nach der entsprechenden E1-Markierung berücksichtigt.
+Die Kachel summiert die gemeldeten Liter ab der letzten E1-Markierung einschliesslich der markierten Viertelstunde. Ohne Markierung bleibt die Angabe offen. Die Bluetooth-Daten liefern weder die Restkapazität des Harzes noch den nächsten Regenerationstermin. Aus dem mittleren Verbrauch zwischen Regenerationen lassen sich diese Werte nicht zuverlässig ableiten. Die bisherigen Variablen RemainingSoftWater und NextRegenAt werden nicht mehr aktualisiert. Bereits angelegte Objekte bleiben erhalten.
 
 Für den Salzbedarf teilt das Modul die eingestellte volle Dosis durch den mittleren Zyklusverbrauch in m³. Bei 1,98 kg und 1,472 m³ ergeben sich rund 1,345 kg/m³. Der Schätzwert verändert weder den Jahresverbrauch noch den Salzvorrat.
 
@@ -193,9 +189,9 @@ Unter **Instanzkonfiguration → Variablen** die Liste nach Namen filtern, in de
 
 | Neue Instanz | Standardmässig aktiviert |
 |---|---|
-| Raspberry Pi und ESP32 | Salzvorrat, Füllstand, Reichweite in Tagen, Salzalarm, Salzmangel, geringe Reichweite, Kommunikationsstörung, letzter Erfolg, Wasser heute, letzte und nächste Regeneration sowie verbleibende Weichwassermenge |
+| Raspberry Pi und ESP32 | Salzvorrat, Füllstand, Reichweite in Tagen, Salzalarm, Salzmangel, geringe Reichweite, Kommunikationsstörung, letzter Erfolg, Wasser heute, letzte Regenerationsmarkierung und Wasser ab diesem Intervall |
 
-Neue Instanzen erstellen **12 Variablen**. Nach einem Update bleiben bisher angelegte Variablen zunächst aktiv. **Standardauswahl** setzt die Häkchen im Formular zurück. Vor dem Übernehmen weitere benötigte Werte ergänzen, etwa den fortlaufenden Wasserzähler für das Archiv oder Warnungen für InfoCenter.
+Neue Instanzen erstellen **11 Variablen**. Nach einem Update bleiben bisher angelegte Variablen zunächst aktiv. **Standardauswahl** setzt die Häkchen im Formular zurück. Vor dem Übernehmen weitere benötigte Werte ergänzen, etwa den fortlaufenden Wasserzähler für das Archiv oder Warnungen für InfoCenter.
 
 **Abwählen stoppt die Aktualisierung der betreffenden Symcon-Variable.** Bereits angelegte Objekte bleiben mit ihrem letzten Wert im Objektbaum. Beim erneuten Aktivieren verwendet das Modul dieselbe ID, sofern das Objekt noch existiert. Wer den Objektbaum aufräumen möchte, kann abgewählte Variablen nach Prüfung von Verknüpfungen und Archivdaten manuell entfernen. Solange sie abgewählt sind, legt das Modul sie nicht wieder an.
 

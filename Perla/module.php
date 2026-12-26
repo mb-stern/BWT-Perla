@@ -38,8 +38,6 @@ class BWTPerla extends IPSModuleStrict
     ];
 
     private const PI_FIELDS = [
-        'NextRegenAt'=>['Integer','Nächste Regeneration (geschätzt)'],
-        'RemainingSoftWater'=>['Integer','Verbleibende Weichwassermenge (geschätzt)'],
         'SaltPerM3'=>['Float','Salzverbrauch pro Kubikmeter (geschätzt)'],
         'FrequentRegen'=>['Boolean','Ungewöhnlich kurzer Regenerationsabstand'],
         'NightWater'=>['Integer','Wasser letzte Nacht (0 bis 5 Uhr)'],
@@ -71,7 +69,7 @@ class BWTPerla extends IPSModuleStrict
 
     private const STANDARD = [
         'Salt','Level','Days','Alarm','Low','Short','Offline','Updated',
-        'WaterToday','LastRegenAt','NextRegenAt','RemainingSoftWater'
+        'WaterToday','LastRegenAt','WaterSinceCycle'
     ];
 
     private ?array $selection=null;
@@ -145,7 +143,7 @@ class BWTPerla extends IPSModuleStrict
     // Einheit, Nachkommastellen und Rohwert für fehlende Messungen.
     private const UNITS = [
         'WaterMeter'=>['l',0,-1], 'WaterToday'=>['l',0,-1], 'WaterYesterday'=>['l',0,-1],
-        'RemainingSoftWater'=>['l',0,-1], 'SaltPerM3'=>['kg/m³',3,-1],
+        'SaltPerM3'=>['kg/m³',3,-1],
         'NightWater'=>['l',0,-1], 'NightMedian'=>['l',1,-1],
         'WaterWeek'=>['l',0,-1], 'DailyMean'=>['l',1,-1], 'CyclesToday'=>['',0,-1],
         'PowerCutsToday'=>['',0,-1], 'LastCycleSalt'=>['kg',3,-1], 'CycleAverage'=>['l',1,-1],
@@ -167,7 +165,7 @@ class BWTPerla extends IPSModuleStrict
 
     private static function presentation(string $id,bool $known=true): array
     {
-        if (in_array($id,['Updated','RefillAt','LastRegenAt','NextRegenAt'],true)) {
+        if (in_array($id,['Updated','RefillAt','LastRegenAt'],true)) {
             if (!$known) return [
                 'PRESENTATION'=>VARIABLE_PRESENTATION_VALUE_PRESENTATION,
                 'INTERVALS_ACTIVE'=>true,
@@ -267,7 +265,7 @@ class BWTPerla extends IPSModuleStrict
             $this->record('Status','Noch keine Messung');
         }
         if (!$this->reading('Updated')) $this->dateView('Updated',false);
-        foreach (['RefillAt','LastRegenAt','NextRegenAt'] as $id) $this->dateView($id,$this->reading($id)>0);
+        foreach (['RefillAt','LastRegenAt'] as $id) $this->dateView($id,$this->reading($id)>0);
         $ready=$addr!=='' && trim($this->ReadPropertyString('PiHost'))!=='' && trim($this->ReadPropertyString('PiToken'))!=='';
         if (!$ready) {
             $this->record('Status','BWT-Dienst und Anlage einrichten');
@@ -286,7 +284,7 @@ class BWTPerla extends IPSModuleStrict
 
     private static function emptyValue(string $id,string $type): mixed
     {
-        if (in_array($id,['NextRegenAt','LastRegenAt','RefillAt','WaterMeter','Updated','RSSI'],true)) return 0;
+        if (in_array($id,['LastRegenAt','RefillAt','WaterMeter','Updated','RSSI'],true)) return 0;
         return match($type){'String'=>'','Boolean'=>false,'Float'=>-1.0,default=>-1};
     }
 
@@ -599,7 +597,7 @@ class BWTPerla extends IPSModuleStrict
             [$v,$quarters]=$bridge->read($addr,$this->ledger()['pi'] ?? []);
             if ($addr!==$this->address() || $esp!==$this->esp()) throw new RuntimeException('Gerät gewechselt');
             foreach ($v as $id=>$value) {
-                if ($id==='LastRegenAt' || $id==='NextRegenAt') $this->setDate($id,$value);
+                if ($id==='LastRegenAt') $this->setDate($id,$value);
                 else $this->record($id,$value);
             }
             $this->SendDebug('E3',$quarters['debug'] ?? '',0);

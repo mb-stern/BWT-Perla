@@ -18,11 +18,12 @@ const actions=[];
 const render = new Function('document','requestAction',code+';return handleMessage;')(
     document,(...args)=>actions.push(args));
 const data = {Salt:5.25,Level:10.1,Capacity:52,Annual:0,QuarterRegen:1,QuarterWater:9,
-    RemainingSoftWater:587,SaltPerM3:1.345,HighNightWater:true,NightMedian:4,WaterToday:37,PowerCutsToday:1,LastDrop:0.495,LastCycleSalt:1.98,WaterMeter:728,WaterSinceCycle:9,
+    SaltPerM3:1.345,HighNightWater:true,NightMedian:4,WaterToday:37,PowerCutsToday:1,LastDrop:0.495,LastCycleSalt:1.98,WaterMeter:728,WaterSinceCycle:9,
     SaltChanges:JSON.stringify([{to:1798275087,kg:5.25,correction:true}]),Pi:true};
 render(data);
 assert.equal(elements.pi.hidden,false);
-assert.ok(JSON.stringify(elements.quarters).includes('587 l'));
+assert.ok(JSON.stringify(elements.quarters).includes('9 l'));
+assert.doesNotMatch(page,/RemainingSoftWater|NextRegenAt/);
 assert.ok(JSON.stringify(elements.statistics).includes('1.345 kg/m³'));
 assert.ok(JSON.stringify(elements.statistics).includes('Erhöht'));
 assert.equal(elements.pct.textContent,'10.1 %');
