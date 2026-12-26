@@ -1,6 +1,5 @@
 <?php
 declare(strict_types=1);
-require_once __DIR__.'/Daily.php';
 
 final class PerlaClient
 {
@@ -35,7 +34,7 @@ final class PerlaClient
         return $data;
     }
 
-    private const REQUIRED = ['Connect','Disconnect','ListConnections','Read','Discover','Scan','Write'];
+    private const REQUIRED = ['Connect','Disconnect','ListConnections','Read','Discover','Scan'];
 
     public static function reachable(array $hosts): array
     {
@@ -162,12 +161,7 @@ final class PerlaClient
             'DayIndex'=>$v['day'],'QuarterIndex'=>$v['quarter']];
     }
 
-    private static function number(mixed $value): int
-    {
-        return filter_var($value,FILTER_VALIDATE_INT,['options'=>['min_range'=>0]])===false ? -1 : (int)$value;
-    }
-
-    public function read(string $addr,array $cache=[],bool $all=false,?callable $checkpoint=null,?array $pending=null): array
+    public function read(string $addr): array
     {
         if (!preg_match('/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/D',$addr)) throw new RuntimeException('Bluetooth-Adresse prüfen');
         $p = ['addr'=>$addr];
@@ -177,11 +171,7 @@ final class PerlaClient
         $this->rpc('BLE.Client.Connect',$p);
         try {
             $handles = [];
-            $cursorHandle=null;
             foreach ($this->rpc('BLE.Client.Discover',$p)['results'] as $item) {
-                if (strtolower($item['svc'] ?? '')==='27240600-677e-44da-8438-233d35c42735' &&
-                    strtolower($item['chr'] ?? '')==='27240603-677e-44da-8438-233d35c42735' &&
-                    !isset($item['dsc']) && (($item['props'] ?? 0)&10)===10) $cursorHandle=$item['handle'];
                 if (($item['props'] ?? 0)&2) $handles[strtolower($item['chr'])]=$item['handle'];
             }
             $read = function(string $id) use ($handles,$p): string {
@@ -194,32 +184,9 @@ final class PerlaClient
             $read('d973f2e4'.$suffix);
             $out = self::decode($read('d973f2e3'.$suffix));
             $json = [];
-            foreach (['0201','0401','0402','0601','0602','0603'] as $key) {
+            foreach (['0201','0401','0402'] as $key) {
                 $id = '2724'.$key.'-677e-44da-8438-233d35c42735';
                 if (isset($handles[$id])) $json[$key]=json_decode($read($id),true,16,JSON_THROW_ON_ERROR);
-            }
-            $out['Entries']=self::number($json['0602']['entryCount'] ?? null);
-            $base='-677e-44da-8438-233d35c42735';
-            $get=static fn(int $n)=>json_decode($read('2724060'.$n.$base),true,16,JSON_THROW_ON_ERROR);
-            if ($cursorHandle!==null && isset($handles['27240604'.$base]) &&
-                ($json['0601']['entrySize'] ?? 0)===2 && ($json['0601']['maxEntryCount'] ?? 0)===PerlaDaily::SIZE &&
-                $out['Firmware']==='2.21' && $checkpoint!==null && ($out['Entries']>0 || $pending!==null)) {
-                $set=function(array $cursor) use ($p,$cursorHandle): void {
-                    $data=json_encode(PerlaDaily::cursor($cursor),JSON_THROW_ON_ERROR);
-                    $this->rpc('BLE.Client.Write',$p+['handle'=>$cursorHandle,'data'=>bin2hex($data)]);
-                };
-                $out['_daily']=PerlaDaily::sync($cache,$out['DayIndex'],$out['Entries'],$all,$get,$set,$checkpoint,$pending);
-                $json['0603']=$get(3);
-                $current=$out['_daily']['rows'][0] ?? null;
-                if ($current!==null) $json['0604']=['offset'=>$out['DayIndex']%256,'NbReg'=>(string)$current[1],
-                    'PwCut'=>(string)$current[2],'Cons'=>(string)$current[0]];
-            } elseif ($pending!==null) {
-                throw new RuntimeException('Wiederherstellung des Lesezeigers ausstehend');
-            } elseif (isset($handles['27240604'.$base]) && ($json['0603']['autoIncrement'] ?? true)===false) {
-                $json['0604']=$get(4);
-            }
-            foreach (['offset'=>'EntryOffset','NbReg'=>'EntryCycles','PwCut'=>'EntryCut','Cons'=>'EntryCons'] as $key=>$ident) {
-                $out[$ident]=self::number($json['0604'][$key] ?? null);
             }
             $out['Details']=json_encode($json,JSON_THROW_ON_ERROR);
             if (isset($json['0201']['fwRev'])) $out['Radio']=(string)$json['0201']['fwRev'];

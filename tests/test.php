@@ -37,13 +37,13 @@ const VARIABLE_PRESENTATION_VALUE_PRESENTATION='value';
 const VARIABLE_PRESENTATION_DATE_TIME='date';
 const VARIABLE_TEMPLATE_DATE_TIME_WITH_SECONDS='timestamp';
 $view=new ReflectionMethod(BWTPerla::class,'presentation');
-foreach (['Salt'=>' kg','Level'=>' %','Today'=>' l','RSSI'=>' dBm','Days'=>' Tage'] as $ident=>$unit) {
+foreach (['Salt'=>' kg','Level'=>' %','RSSI'=>' dBm','Days'=>' Tage'] as $ident=>$unit) {
     $config=$view->invoke(null,$ident);
     verify($config['PRESENTATION']==='value' && $config['SUFFIX']===$unit);
     verify(json_decode($config['INTERVALS'],true)[0]['ConstantValue']==='–');
 }
 verify($view->invoke(null,'Updated')['PRESENTATION']==='date');
-verify($view->invoke(null,'LastCycle',false)['PRESENTATION']==='value');
+verify($view->invoke(null,'Updated',false)['PRESENTATION']==='value');
 $m=new BWTPerla();
 $m->vars=$v;
 $method=new ReflectionMethod($m,'account');
@@ -58,28 +58,50 @@ $v['Salt']-=1.98;
 $v['RawSalt']-=7920;
 $method->invoke($m,$v);
 $method->invoke($m,$v);
-verify($m->vars['Annual']===1.98 && $m->vars['Cycles']===1 && $m->vars['Local']===18.02);
+verify($m->vars['Annual']===1.98 && $m->vars['Local']===18.02);
 verify(count(json_decode($m->vars['History']))===3);
-verify($m->views['LastCycle']['PRESENTATION']==='date');
 $changes=json_decode($m->vars['SaltChanges'],true);
 verify(count($changes)===2 && $changes[1]['delta']===-1.98 && $changes[1]['before']===38.305);
-$totals=new ReflectionMethod(BWTPerla::class,'totals');
-$at=strtotime('2026-12-25 12:15:00');
-$words=array_fill(0,810,1);
-$words[790]=2049;
-$words[791]=2049;
-$words[700]=1025;
-$sample=['at'=>$at,'data'=>base64_encode(pack('n*',...$words))];
-$stats=$totals->invoke(null,$sample,$at);
-verify($stats['Today']===49 && $stats['Yesterday']===96 && $stats['Week']===672 && $stats['Average']===96.0);
-verify($stats['HistoryCycles']===1 && $stats['HistoryLast']===$at-20*900 && $stats['Cuts']===1);
-$match=new ReflectionMethod(BWTPerla::class,'matchCycles');
-$change=[['from'=>$at-3600,'to'=>$at-2700,'delta'=>-1.98]];
-verify($match->invoke(null,$change,[$at-3600],$at)[0]['cycle']===$at-3600);
-verify($match->invoke(null,$change,[],$at)===$change);
-$words[650]=65535;
-$sample['data']=base64_encode(pack('n*',...$words));
-try {$totals->invoke(null,$sample,$at);verify(false);} catch(InvalidArgumentException $e){}
+
+// Vor dem Update wurde der Wechsel auf Stufe 3 als Verbrauch gezählt.
+$year=date('Y');
+$legacy=['last'=>5.25,'raw'=>21000,'local'=>5.25,'log'=>[],'start'=>time()-90000,
+    'comparison'=>'1 Reg.', 'daily'=>['rows'=>[[60,1,0]]],
+    'used'=>33.055,'years'=>[$year=>33.055],'lastDrop'=>33.055,'changes'=>[
+        ['to'=>time(),'raw'=>21000,'before'=>38.305,'kg'=>5.25,'delta'=>-33.055]]];
+$old=new BWTPerla();
+$old->vars=$low;
+$old->attr['Ledger']=json_encode($legacy);
+foreach ([1,2] as $pass) {
+    $method->invoke($old,$low);
+    verify(str_starts_with($old->vars['CycleSalt'],'Kein Hinweis'));
+    verify($old->vars['Annual']===0.0 && $old->vars['Days']===-1 && $old->vars['LastDrop']===-1.0);
+    verify($old->vars['Local']===38.305 && $old->vars['Salt']===5.25);
+    verify(json_decode($old->vars['SaltChanges'],true)[0]['correction']===true);
+}
+$legacy['years'][$year]=$legacy['used']=35.035;
+$legacy['local']=20;
+$legacy['log'][]=['date'=>date('c',time()+10),'action'=>'Correct'];
+$old->attr['Ledger']=json_encode($legacy);
+$method->invoke($old,$low);
+verify($old->vars['Annual']===1.98 && $old->vars['Local']===20.0);
+$method->invoke($m,$low);
+verify($m->vars['Annual']===1.98 && $m->vars['Local']===18.02);
+$method->invoke($m,array_replace($low,['Salt'=>3.27,'RawSalt'=>13080]));
+verify($m->vars['Annual']===3.96 && abs($m->vars['Local']-16.04)<0.0001);
+verify(str_starts_with($m->vars['CycleSalt'],'Mögliche Regeneration'));
+foreach ([[0,15,false],[1980,900,true],[7920,900,true],[1980,3600,false],[100,900,false]] as [$delta,$gap,$expected]) {
+    $sample=new BWTPerla();
+    $sample->vars=$low;
+    $method->invoke($sample,$low);
+    $a=json_decode($sample->attr['Ledger'],true);
+    $a['sample']=time()-$gap;
+    $sample->attr['Ledger']=json_encode($a);
+    $method->invoke($sample,array_replace($low,['RawSalt'=>21000-$delta,'Salt'=>(21000-$delta)/4000]));
+    verify(str_starts_with($sample->vars['CycleSalt'],'Mögliche Regeneration')===$expected);
+}
+verify(!str_contains(file_get_contents(dirname(__DIR__).'/Perla/Client.php'),'BLE.Client.Write'));
+verify(!str_contains(file_get_contents(dirname(__DIR__).'/Perla/module.php'),'UnregisterVariable'));
 echo "OK\n";
 if (in_array('--live',$argv,true)) {
     $live=new BWTPerla();
