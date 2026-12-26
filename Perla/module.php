@@ -54,8 +54,6 @@ class BWTPerla extends IPSModuleStrict
         'PeriodStatus'=>['String','Viertelstundenstatus'],
         'QuarterRegen'=>['Integer','Regenerationsbit letzte Viertelstunde'],
         'QuarterWater'=>['Integer','Wasser letzte Viertelstunde'],
-        'ObservedWater'=>['Integer','Wasser im Beobachtungszeitraum'],
-        'ObservedCycles'=>['Integer','Regenerationsstarts im Beobachtungszeitraum'],
         'CycleQuarter'=>['Integer','Letzter Regenerationsstart (Viertelstundenindex)'],
         'WaterSinceCycle'=>['Integer','Wasser seit Regenerationsbeginn']
     ];
@@ -102,7 +100,7 @@ class BWTPerla extends IPSModuleStrict
         // Beim ersten Update laufende Aufzeichnungen erhalten.
         if (!$stored) {
             $previous=json_decode($this->ReadAttributeString('Selected'),true);
-            if ($previous!==null) return $previous;
+            if ($previous!==null) return array_intersect_key($previous,$this->fields());
             foreach (self::FIELDS+self::PI_FIELDS as $id=>$_) {
                 if (@IPS_GetObjectIDByIdent($id,$this->InstanceID)!==false) $enabled[$id]=true;
             }
@@ -143,7 +141,6 @@ class BWTPerla extends IPSModuleStrict
         'CycleWindow'=>['',0,-1], 'Weeks'=>['Wochen',0,-1], 'QuarterPhase'=>['min',0,-1],
         'SampleCount'=>['',0,-1],
         'QuarterRegen'=>['',0,-1], 'QuarterWater'=>['l',0,-1],
-        'ObservedWater'=>['l',0,-1], 'ObservedCycles'=>['',0,-1],
         'CycleQuarter'=>['',0,-1], 'WaterSinceCycle'=>['l',0,-1],
         'Salt'=>['kg',3,-1],
         'Level'=>['%',1,-1],
@@ -212,7 +209,7 @@ class BWTPerla extends IPSModuleStrict
     {
         parent::ApplyChanges();
         $this->internal=null;
-        $this->internalValues();
+        $this->internal=array_intersect_key($this->internalValues(),$this->fields());
         $this->selection=$this->choices();
         $this->WriteAttributeString('Selected',json_encode($this->selection,JSON_THROW_ON_ERROR));
         $pos=0;

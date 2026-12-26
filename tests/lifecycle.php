@@ -56,7 +56,8 @@ verify(count($objects)===12 && isset($objects['NextRegenAt']) && !isset($objects
 $form=json_decode($f->GetConfigurationForm(),true);
 $panel=array_values(array_filter($form['elements'],fn($item)=>($item['caption'] ?? '')==='Variablen'))[0];
 $list=$panel['items'][2];
-verify($list['name']==='Variables' && count($list['values'])===59);
+verify($list['name']==='Variables' && count($list['values'])===57);
+verify(!array_intersect(['ObservedWater','ObservedCycles'],array_column($list['values'],'Ident')));
 verify(count(array_filter($list['values'],fn($r)=>$r['Active']))===12);
 $before=$objects;
 $f->vars['Salt']=5.25;

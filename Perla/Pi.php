@@ -61,24 +61,20 @@ final class PerlaPi
             ($start+count($words))%2880!==$head || (!$reset && ($old['head'] ?? null)!==$start)) {
             throw new RuntimeException('BWT-Dienst · Viertelstunden nicht lückenlos');
         }
-        $state=$reset ? ['count'=>0,'litres'=>0,'sinceCycle'=>-1,'lastStart'=>-1,'flag'=>null] : $old;
-        if ($reset && isset($old['head'])) {
-            $state['litres']=$old['litres'];
-            $state['count']=$old['count'];
-        }
-        $priorCount=$state['count'];
+        $state=$reset ? ['sinceCycle'=>-1,'lastStart'=>-1,'flag'=>null] : $old;
+        unset($state['litres'],$state['count']);
+        $starts=0;
         $previousFlag=$state['flag'];
         foreach ($words as $i=>$word) {
             if (!is_int($word) || $word<0 || $word>32767) throw new RuntimeException('BWT-Dienst · Ungültige Viertelstunde');
             $flag=(bool)($word & 0x0800);
             if ($flag && $state['flag']===false) {
-                ++$state['count'];
+                ++$starts;
                 $state['lastStart']=($start+$i)%2880;
                 $state['sinceCycle']=0;
             }
             $state['flag']=$flag;
             $state['lastLitres']=$word & 0x03ff;
-            if (!$reset || !isset($old['head'])) $state['litres']+=$state['lastLitres'];
             if ($state['sinceCycle']>=0) $state['sinceCycle']+=$state['lastLitres'];
         }
         // Keine Verbrauchsmessung aus alten E1-Paketen rekonstruieren.
@@ -86,9 +82,9 @@ final class PerlaPi
         $before=$old['raw'] ?? null;
         $change=$before!==null && $before!==$raw;
         $manual=$change && ($raw>$before || ($raw>0 && $raw%7000===0));
-        $began=$state['count']>$priorCount;
+        $began=$starts>0;
         if ($began) {
-            $state['startRaw']=!$reset && $state['count']===$priorCount+1 &&
+            $state['startRaw']=!$reset && $starts===1 &&
                 $now-($old['time'] ?? 0)<=1800 ? $before : null;
             $state['interrupted']=$state['startRaw']===null;
         }
@@ -116,9 +112,7 @@ final class PerlaPi
         $v['RSSI']=(int)($reply['rssi'] ?? 0);
         $v['QuarterRegen']=$state['flag']===null ? -1 : (int)$state['flag'];
         $v['QuarterWater']=$state['lastLitres'] ?? -1;
-        $v['ObservedWater']=$state['litres'];
         $v['WaterSinceCycle']=$state['sinceCycle'];
-        $v['ObservedCycles']=$state['count'];
         $v['CycleQuarter']=$state['lastStart'];
         return [$v,$state];
     }

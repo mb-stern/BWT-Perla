@@ -120,7 +120,6 @@ Der Dienst abonniert E1, liest E4 und E3, prüft das Geräteformat und fordert �
 | Regenerating | Dasselbe Bit als Boolean für InfoCenter. Bei der Überwachung zusätzlich Offline prüfen |
 | CyclesToday, PowerCutsToday | Heute beobachtete Beginnmarkierungen für Regenerationen und Stromausfälle |
 | LastRegenAt, CycleQuarter | Geschätzter Beginn der letzten Regeneration und Index im Ringspeicher |
-| ObservedWater, ObservedCycles | Beobachtete Liter und Starts seit Beginn der regulären Abfrage |
 | CycleWindow | Im aktuell verfügbaren Fenster erkannte Starts |
 | WaterSinceCycle | Liter seit der letzten erkannten Regeneration inklusive Startintervall |
 | CycleAverage | Mittlere Literzahl zwischen zwei Starts, ab zwei erkannten Starts |

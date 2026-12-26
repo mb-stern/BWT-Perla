@@ -6,7 +6,8 @@ $mac='aa:bb:cc:dd:ee:ff';
 $sample=['address'=>$mac,'status'=>'0852000002030206bc0734001202155400000000',
     'start'=>761,'words'=>[10,1,15,0,0,0,2,9,0],'reset'=>true];
 [$v,$last]=PerlaPi::parse($mac,[],$sample,time());
-verify($v['QuarterIndex']===770 && $v['ObservedWater']===37 && $v['ObservedCycles']===0);
+verify($v['QuarterIndex']===770 && $v['WaterMeter']===37 && $v['CycleWindow']===0);
+verify(!array_key_exists('ObservedWater',$v) && !array_key_exists('ObservedCycles',$v));
 verify($v['WaterSinceCycle']===-1 && $v['Salt']===5.25);
 function advancePi(array $last,array $words): array
 {
@@ -16,14 +17,14 @@ function advancePi(array $last,array $words): array
     return PerlaPi::parse($mac,$last,['start'=>$last['head'],'words'=>$words,'reset'=>false]+$sample,time());
 }
 [$v,$last]=advancePi($last,[0x0802,0x0803]);
-verify($v['QuarterRegen']===1 && $v['ObservedCycles']===1 && $v['CycleQuarter']===770);
+verify($v['QuarterRegen']===1 && $v['CycleWindow']===1 && $v['CycleQuarter']===770);
 [$v,$last]=advancePi($last,[]);
-verify($v['ObservedWater']===42 && $v['ObservedCycles']===1);
+verify($v['WaterMeter']===42 && $v['CycleWindow']===1);
 [$v,$last]=advancePi($last,[0x0801,4]);
-verify($v['ObservedCycles']===1 && $v['QuarterRegen']===0 && $v['WaterSinceCycle']===10);
+verify($v['CycleWindow']===1 && $v['QuarterRegen']===0 && $v['WaterSinceCycle']===10);
 $last['head']=2879;
 [$v,$last]=advancePi($last,[0x0802,0x0803]);
-verify($v['QuarterIndex']===1 && $v['ObservedCycles']===2 && $v['WaterSinceCycle']===5);
+verify($v['QuarterIndex']===1 && $v['CycleWindow']===2 && $v['WaterSinceCycle']===5);
 try {advancePi($last,[65535]);verify(false);} catch(RuntimeException $e){verify(str_contains($e->getMessage(),'Ungültige'));}
 try {PerlaPi::parse('other',[],$sample,time());verify(false);} catch(RuntimeException $e){verify(str_contains($e->getMessage(),'Gerät'));}
 
@@ -51,9 +52,9 @@ if (in_array('--mock-http',$argv,true)) {
     $client=new PerlaPi('127.0.0.1',str_repeat('a',64));
     verify(isset($client->scan()[$mac]));
     $instance->Refresh();
-    verify($instance->vars['Offline']===false && $instance->vars['ObservedWater']===37);
+    verify($instance->vars['Offline']===false && $instance->vars['WaterMeter']===37);
     $instance->Refresh();
-    verify($instance->vars['Offline']===false && $instance->vars['ObservedWater']===37);
+    verify($instance->vars['Offline']===false && $instance->vars['WaterMeter']===37);
     for ($step=3;$step<=8;$step++) {
         $instance->Refresh();
         verify(!$instance->vars['Offline'] && $instance->vars['WaterMeter']===37);
