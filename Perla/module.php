@@ -203,7 +203,7 @@ class BWTPerla extends IPSModuleStrict
         $this->RegisterPropertyString('Address','');
         $this->RegisterPropertyInteger('Minutes',15);
         $this->RegisterPropertyBoolean('Manage',false);
-        $this->RegisterPropertyInteger('MinPercent',20);
+        $this->RegisterPropertyInteger('MinPercent',10);
         $this->RegisterPropertyInteger('MinDays',14);
         $this->RegisterAttributeString('Names','{}');
         $this->RegisterAttributeString('Ledger','{}');
@@ -333,7 +333,7 @@ class BWTPerla extends IPSModuleStrict
             ['type'=>'Select','name'=>'Address','caption'=>'AQA-Gerät','width'=>'400px','visible'=>false,'options'=>$devices],
             ['type'=>'Label','name'=>'Result','caption'=>$this->reading('Status')],
             ['type'=>'NumberSpinner','name'=>'Minutes','caption'=>'Minuten (0 = manuell)','minimum'=>0,'maximum'=>1440],
-            ['type'=>'NumberSpinner','name'=>'MinPercent','caption'=>'Salzwarnung ab (%)','minimum'=>0,'maximum'=>100],
+            ['type'=>'NumberSpinner','name'=>'MinPercent','caption'=>'Salzwarnung bei oder unter (%)','minimum'=>0,'maximum'=>100],
             ['type'=>'NumberSpinner','name'=>'MinDays','caption'=>'Reichweitenwarnung ab (Tage)','minimum'=>0],
             ['type'=>'CheckBox','name'=>'Manage','caption'=>'Lokale Salzverwaltung aktivieren'],
             ['type'=>'ExpansionPanel','caption'=>'Variablen','expanded'=>false,'items'=>[

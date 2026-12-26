@@ -204,7 +204,7 @@ Die folgenden Identifikatoren gehören zu den Variablen unterhalb der Instanz. I
 | Ident | Bedeutung und Quelle |
 | --- | --- |
 | Alarm | Salzalarm der BWT, Bit 0 im Status |
-| Low | Berechneter Füllstand höchstens am Grenzwert, standardmäßig 20 % |
+| Low | Berechneter Füllstand höchstens am Grenzwert, standardmäßig 10 % (bei 52 kg Kapazität bis einschliesslich 5,2 kg). In der Instanz von 0 bis 100 % einstellbar. |
 | Short | Geschätzte Reichweite höchstens am Grenzwert, standardmäßig 14 Tage. Unbekannte Reichweite löst keine Warnung aus. |
 | Offline | Vor dem ersten Erfolg oder nach einer fehlgeschlagenen Abfrage aktiv |
 | Status, Updated | Letztes Ergebnis und Unix-Zeitpunkt des letzten erfolgreichen Abrufs |

@@ -45,6 +45,18 @@ foreach (['Salt'=>' kg','Level'=>' %','RSSI'=>' dBm','Days'=>' Tage'] as $ident=
 }
 verify($view->invoke(null,'Updated')['PRESENTATION']==='date');
 verify($view->invoke(null,'Updated',false)['PRESENTATION']==='value');
+$warning=new class extends BWTPerla {
+    public int $threshold=10;
+    public function ReadPropertyInteger($id){return $id==='MinPercent' ? $this->threshold : 14;}
+    public function ReadPropertyBoolean($id){return false;}
+};
+$warning->vars=$low;
+$checkLevel=new ReflectionMethod(BWTPerla::class,'account');
+foreach ([[10,5.25,false],[10,5.2,true],[10,3.5,true],[20,5.25,true]] as [$limit,$kg,$expected]) {
+    $warning->threshold=$limit;
+    $checkLevel->invoke($warning,array_replace($low,['Salt'=>$kg,'RawSalt'=>(int)round($kg*4000)]));
+    verify($warning->vars['Low']===$expected);
+}
 $m=new BWTPerla();
 $m->vars=$v;
 $method=new ReflectionMethod($m,'account');
