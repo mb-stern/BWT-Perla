@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Standalone PHP test. No Symcon installation or network required.
 class IPSModuleStrict {
     public int $InstanceID=1;
-    public array $vars=[], $attr=['Ledger'=>'{}','Pending'=>'{}','Backfill'=>'','Device'=>''];
+    public array $vars=[], $attr=['Ledger'=>'{}','Pending'=>'{}','Backfill'=>'','ArchiveRequest'=>'','Device'=>''];
     public function ReadPropertyBoolean($id){return true;}
     public function ReadPropertyInteger($id){return 15;}
     public function ReadPropertyString($id){return getenv($id) ?: '';}
