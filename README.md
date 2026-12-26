@@ -50,11 +50,15 @@ Nach Abschluss aktiviert das Modul die Aufzeichnung für genau drei Tagesvariabl
 
 | Variable | Inhalt |
 | --- | --- |
-| Today | Wasser des Gerätetags in Litern |
+| Today | Wasser des Gerätetags in Litern, Archivtyp Zähler mit berücksichtigten Nullständen |
 | EntryCycles | Anzahl Regenerationen am Gerätetag |
 | EntryCut | Stromausfallkennzeichen des Gerätetags, 0 oder 1 |
 
-Importiert werden abgeschlossene Tage ab der ersten erkennbaren Nutzung. Führende Leereinträge mit Stromausfallkennzeichen bleiben im lokalen Rohverlauf. Für den noch offenen Tag und künftige Änderungen übernimmt die normale Symcon-Aufzeichnung. Pro historischem Tag gibt es einen Wert um 00:00 Uhr lokaler Symcon-Zeit als geschätzte Datumsmarke. Die Originaldaten enthalten keine Zeitstempel. Tage, für die bereits Daten der jeweiligen Variable vorliegen, werden ausgelassen. Bei Lücken kann der Import erneut bestätigt werden. Es werden keine Werte gelöscht, keine Zähler umgestellt und keine Salzstände aus Regenerationen erfunden. Nach dem Einfügen startet die Neuaggregation. Aufzeichnung und Aufbewahrungsdauer lassen sich im Archiv verwalten. Für eine andere Anlage immer eine eigene Instanz verwenden, weil Archivwerte an der Variablen-ID hängen.
+Importiert werden abgeschlossene Tage ab der ersten erkennbaren Nutzung. Führende Leereinträge mit Stromausfallkennzeichen bleiben im lokalen Rohverlauf. Für den noch offenen Tag und künftige Änderungen übernimmt die normale Symcon-Aufzeichnung. Die Originaldaten enthalten keine Zeitstempel. Die Tageswerte erhalten 00:00 Uhr lokaler Symcon-Zeit als geschätzte Datumsmarke. Regenerationen und Stromausfallkennzeichen verwenden die Standardaggregation. Der Import löscht keine vorhandenen Werte.
+
+**Wasserzähler.** Nach Bestätigung wird nur die Variable **Wasser aktueller Gerätetag** auf Zähler umgestellt, die Einstellung zum Ignorieren von Nullständen wird ausgeschaltet. Bei Live-Abfragen erkennt das Modul den neuen Gerätetag am Tagesindex. Ist beim ersten Abruf bereits Wasser geflossen und der vorherige Wert positiv, meldet es zuerst den Nullstand.
+
+Für historische Wasserwerte braucht Symcon vor jedem Tagesstand einen Nullpunkt, sonst zählt es nur die Differenz zum Vortag. Der Import setzt den rechnerischen Nullpunkt eine Sekunde vor der jeweiligen Tagesmarke. Bei einem früheren Import mit einzelnen Tagesständen genügt nach dem Update einmal **Historie laden und archivieren**. Bereits vorhandene Tageswerte bleiben erhalten. Nullpunkte werden nur vor passenden einzelnen Tagesständen oder neu eingefügten Tagen ergänzt. Fremde Messreihen und belegte Zeitpunkte werden geschützt. Wiederholungen ergänzen nur fehlende Daten. Nach dem Einfügen startet die Neuaggregation. Aufzeichnung und Aufbewahrungsdauer lassen sich im Archiv verwalten. Für eine andere Anlage immer eine eigene Instanz verwenden, weil Archivwerte an der Variablen-ID hängen.
 
 Symcon verlangt die explizite Bestätigung für Änderungen am Logging ([Einreichungsregeln](https://www.symcon.de/de/service/dokumentation/entwicklerbereich/sdk-tools/sdk-php/store/einreichen/)). Für den Rückimport nutzt das Modul [AC_AddLoggedValues](https://www.symcon.de/en/service/documentation/module-reference/core-instances/archive-control/ac-addloggedvalues/) und [AC_ReAggregateVariable](https://www.symcon.de/en/service/documentation/module-reference/core-instances/archive-control/ac-reaggregatevariable/).
 

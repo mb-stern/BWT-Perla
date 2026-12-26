@@ -269,7 +269,7 @@ class BWTPerla extends IPSModuleStrict
         $actions[]=['type'=>'Label','name'=>'Progress','caption'=>$this->GetValue('HistoryStatus') ?: 'Die letzten 14 Gerätetage werden automatisch geladen.'];
         $actions[]=['type'=>'Button','name'=>'ArchiveDays','enabled'=>!$this->loading() && $this->address()!=='',
             'caption'=>'Historie laden und archivieren',
-            'confirm'=>'Archivierung für Wasser, Regenerationen und Stromausfallkennzeichen des aktuellen Gerätetags aktivieren und abgeschlossene Tage ergänzen? Die Datumsangaben sind geschätzt. Bestehende Archivtage bleiben erhalten.',
+            'confirm'=>'Wasser als Zähler mit Nullständen archivieren, Regenerationen und Stromausfallkennzeichen als Standard aufzeichnen? Fehlende Tage und Nullstände vor passenden importierten Wasserwerten werden ergänzt. Datum geschätzt. Vorhandene Werte bleiben erhalten.',
             'onClick'=>'BWTP_ArchiveHistory($id);'];
         $actions[]=['type'=>'Label','name'=>'ArchiveResult','caption'=>$this->GetValue('ArchiveStatus') ?: 'Ohne Bestätigung bleibt das Archiv unverändert.'];
         $actions[]=['type'=>'Button','name'=>'FetchOlder','enabled'=>$this->canFetchOlder(),'caption'=>'Ältere Historie nachladen','onClick'=>'BWTP_LoadHistory($id, true);'];
@@ -714,13 +714,20 @@ class BWTPerla extends IPSModuleStrict
                 else $pending[$addr]=$cursor;
                 $this->WriteAttributeString('Pending',json_encode($pending,JSON_THROW_ON_ERROR));
             };
-            $v=$c->read($addr,$this->ledger()['daily'] ?? [],$all,$checkpoint,$pending[$addr] ?? null);
+            $prior=$this->ledger()['daily'] ?? [];
+            $v=$c->read($addr,$prior,$all,$checkpoint,$pending[$addr] ?? null);
             if ($addr!==$this->address()) throw new RuntimeException('Gerät gewechselt');
             $daily=$v['_daily'] ?? null;
             unset($v['_daily']);
             foreach ($v as $id=>$value) $this->SetValue($id,$value);
             $this->account($v,$daily);
             if ($daily!==null) {
+                // Zwischen zwei Abrufen kann am neuen Gerätetag bereits Wasser geflossen sein.
+                if (isset($prior['head']) && $daily['head']!==$prior['head'] &&
+                    $this->GetValue('Today')>0 && ($daily['rows'][0][0] ?? 0)>0) {
+                    $this->SetValue('Today',0);
+                    IPS_Sleep(1000); // getrennte Sekunden für Nullstand und ersten Zählerstand
+                }
                 $this->dailyValues($daily);
             } else {
                 if ($all) $this->WriteAttributeString('Backfill','');

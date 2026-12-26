@@ -38,8 +38,37 @@ final class PerlaArchive
         }
         foreach ($raw as $item) {
             if (!isset($item['TimeStamp'])) throw new RuntimeException('Archivzeit fehlt');
-            $seen[strtotime('today',(int)$item['TimeStamp'])]=true;
+            $ts=(int)$item['TimeStamp'];
+            $seen[strtotime('today',$ts)][$ts]=$item['Value'];
         }
+    }
+
+    // Ein früherer Import enthielt genau einen Tagesendstand um 00:00 Uhr.
+    // Bei der Zähleraggregation muss unmittelbar davor ein Nullstand stehen.
+    private static function water(array $days,array $seen): array
+    {
+        $points=[];
+        foreach ($days as $ts=>$row) {
+            $before=$ts-1;
+            $prior=strtotime('today',$before);
+            $end=strtotime('+1 day',$ts)-1;
+            $values=$seen[$ts] ?? [];
+            // Ein bereits gesetzter Nullpunkt für den Folgetag ist kein Tageswert.
+            if (($values[$end] ?? null)===0) unset($values[$end]);
+            if (!$values) $points[$ts]=$row[0];
+            elseif (count($values)!==1 || ($values[$ts] ?? null)!==$row[0]) continue;
+
+            $previous=$seen[$prior] ?? [];
+            if (isset($previous[$before])) continue;
+            // Keine zusätzlichen Punkte in fremden oder untertägigen Messreihen.
+            if ($previous && (count($previous)!==1 || !isset($days[$prior]) ||
+                ($previous[$prior] ?? null)!==$days[$prior][0])) continue;
+            $points[$before]=0;
+        }
+        ksort($points,SORT_NUMERIC);
+        $result=[];
+        foreach ($points as $ts=>$value) $result[]=['TimeStamp'=>$ts,'Value'=>$value];
+        return $result;
     }
 
     public static function add(array $daily,array $ids): string
@@ -48,7 +77,8 @@ final class PerlaArchive
         if (count($archives)!==1) throw new RuntimeException('Kein eindeutiges Archiv gefunden');
         $ac=$archives[0];
         $days=self::days($daily);
-        foreach ($ids as $id) {
+        foreach ($ids as $name=>$id) {
+            if ($name==='Today') continue;
             if (AC_GetLoggingStatus($ac,$id) && AC_GetAggregationType($ac,$id)!==0) {
                 throw new RuntimeException('Zählerarchiv nicht geeignet · Variable #'.$id);
             }
@@ -59,18 +89,37 @@ final class PerlaArchive
             if (!AC_GetLoggingStatus($ac,$id) && !AC_SetLoggingStatus($ac,$id,true)) {
                 throw new RuntimeException('Archivierung nicht aktiviert · #'.$id);
             }
-            if (!$days) continue;
-            $seen=[];
-            self::occupied($ac,$id,array_key_first($days),$daily['day']-1,$seen);
-            $insert=[];
-            foreach ($days as $ts=>$row) {
-                if (!isset($seen[$ts])) $insert[]=['TimeStamp'=>$ts,'Value'=>$row[$column]];
+            $changed=false;
+            if ($ident==='Today') {
+                if (AC_GetAggregationType($ac,$id)!==1) {
+                    if (!AC_SetAggregationType($ac,$id,1)) throw new RuntimeException('Wasserzähler nicht aktiviert');
+                    $changed=true;
+                }
+                if (AC_GetCounterIgnoreZeros($ac,$id)) {
+                    if (!AC_SetCounterIgnoreZeros($ac,$id,false)) throw new RuntimeException('Nullstände werden ignoriert');
+                    $changed=true;
+                }
             }
-            if (!$insert) continue;
-            if (!AC_AddLoggedValues($ac,$id,$insert)) throw new RuntimeException('Import fehlgeschlagen · #'.$id);
+            if (!$days && !$changed) continue;
+            $seen=[];
+            $insert=[];
+            if ($days) {
+                $from=array_key_first($days);
+                if ($ident==='Today') $from=strtotime('-1 day',$from);
+                self::occupied($ac,$id,$from,$daily['day']-1,$seen);
+                if ($ident==='Today') {
+                    $insert=self::water($days,$seen);
+                } else {
+                    foreach ($days as $ts=>$row) {
+                        if (!isset($seen[$ts])) $insert[]=['TimeStamp'=>$ts,'Value'=>$row[$column]];
+                    }
+                }
+            }
+            if (!$insert && !$changed) continue;
+            if ($insert && !AC_AddLoggedValues($ac,$id,$insert)) throw new RuntimeException('Import fehlgeschlagen · #'.$id);
             $added+=count($insert);
             if (!AC_ReAggregateVariable($ac,$id)) throw new RuntimeException('Neuaggregation für #'.$id.' im Archiv prüfen');
         }
-        return 'Archiv aktiv · '.$added.' Tageswerte ergänzt · bestehende Tage übersprungen';
+        return 'Archiv aktiv · '.$added.' Archivwerte ergänzt · Wasser als Zähler';
     }
 }
