@@ -9,6 +9,10 @@ function IPS_SetName($id,$name){throw new RuntimeException('Eigener Name übersc
 
 class SwitchFixture extends TestPiModule
 {
+    public string $config='[]';
+    public array $formUpdates=[];
+    public function ReadPropertyString($id){return $id==='Variables' ? $this->config : parent::ReadPropertyString($id);}
+    public function UpdateFormField($name,$field,$value){$this->formUpdates[$name][$field]=$value;}
     public function GetIDForIdent($id){global $objects;return $objects[$id] ??= count($objects)+1;}
     public function ReadAttributeInteger($id){return $this->attr[$id] ?? 0;}
     public function WriteAttributeInteger($id,$value){$this->attr[$id]=$value;}
@@ -20,6 +24,8 @@ class SwitchFixture extends TestPiModule
 $fixture=new SwitchFixture();
 $fixture->attr['Names']='{}';
 $fixture->pi=false;
+$fixture->config=json_encode(array_map(fn($id)=>['Ident'=>$id,'Active'=>true],
+    ['WaterMeter','Regenerating','LastCycleSalt']));
 $fixture->ApplyChanges();
 verify(!isset($objects['WaterMeter']));
 $fixture->pi=true;
@@ -37,3 +43,54 @@ $fixture->pi=true;
 $fixture->ApplyChanges();
 verify($objects===$ids && $fixture->vars['WaterMeter']===234);
 echo "Wechsel und IDs OK\n";
+
+// Neue Installationen erzeugen nur die Standardauswahl.
+$objects=[];
+$f=new SwitchFixture();
+$f->pi=false;
+$f->ApplyChanges();
+verify(count($objects)===8 && !isset($objects['Capacity']) && !isset($objects['Status']));
+$f->pi=true;
+$f->ApplyChanges();
+verify(count($objects)===12 && isset($objects['NextRegenAt']) && !isset($objects['RefillAt']));
+$form=json_decode($f->GetConfigurationForm(),true);
+$panel=array_values(array_filter($form['elements'],fn($item)=>($item['caption'] ?? '')==='Variablen'))[0];
+$list=$panel['items'][2];
+verify($list['name']==='Variables' && count($list['values'])===59);
+verify(count(array_filter($list['values'],fn($r)=>$r['Active']))===12);
+$before=$objects;
+$f->vars['Salt']=5.25;
+$f->vars['Updated']=time();
+$f->config=json_encode(array_map(fn($r)=>['Ident'=>$r['Ident'],'Active'=>false],array_reverse($list['values'])));
+$f->ApplyChanges();
+verify($objects===$before && json_decode($f->attr['Selected'],true)===[]);
+$write=new ReflectionMethod(BWTPerla::class,'record');
+$publish=new ReflectionMethod(BWTPerla::class,'publish');
+$payload=new ReflectionMethod(BWTPerla::class,'payload');
+$measurements=PerlaClient::decode(hex2bin('08520000fe020106bc0734001202155400000000'));
+foreach ($measurements as $id=>$value) $write->invoke($f,$id,$value);
+$write->invoke($f,'Salt',4.25);
+$write->invoke($f,'WaterMeter',172);
+$write->invoke($f,'NextRegenAt',time()+86400);
+$publish->invoke($f);
+verify($f->vars['Salt']===5.25 && !isset($f->vars['WaterMeter']));
+$copy=new SwitchFixture();
+$copy->attr=$f->attr;
+$copy->config=$f->config;
+$copy->vars=$f->vars;
+$tile=json_decode($payload->invoke($copy),true);
+verify($tile['Capacity']===52 && $tile['Salt']===4.25 && $tile['WaterMeter']===172);
+$copy->StandardVariables();
+$defaults=json_decode($copy->formUpdates['Variables']['values'],true);
+verify(count(array_filter($defaults,fn($r)=>$r['Active']))===12);
+foreach ($defaults as &$row) if ($row['Ident']==='WaterMeter') $row['Active']=true;
+unset($row);
+$copy->config=json_encode($defaults);
+$copy->ApplyChanges();
+verify($copy->vars['Salt']===4.25 && $copy->vars['WaterMeter']===172 && $copy->vars['NextRegenAt']>0);
+verify(count($objects)===13 && $objects['Salt']===$before['Salt']);
+// Update ohne gespeicherte Auswahl behält alle bisherigen IDs.
+$upgraded=new SwitchFixture();
+$upgraded->ApplyChanges();
+verify(isset(json_decode($upgraded->attr['Selected'],true)['WaterMeter']));
+echo "Variablenauswahl OK\n";

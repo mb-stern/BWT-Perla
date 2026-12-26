@@ -160,6 +160,21 @@ Bestehende Variablen bleiben im Objektbaum und können veraltete Werte zeigen. N
 
 Für künftige Zeitreihen die Aufzeichnung der gewünschten aktuellen Variablen in Symcon aktivieren, beispielsweise für „Salzvorrat Gerät“. Die Berechnung des Jahresverbrauchs funktioniert unabhängig davon.
 
+## Variablen auswählen
+
+Unter **Instanzkonfiguration → Variablen** lässt sich die Liste nach Namen und Verbindung filtern. In der Spalte **Aktiv** die gewünschten Werte auswählen und **Übernehmen** drücken. „Beide“ gilt für Shelly und Raspberry Pi. „Nur Pi“ wird beim Shelly übersprungen. Beim Wechsel bleibt die Auswahl gespeichert.
+
+| Neue Instanz | Standardmässig aktiviert |
+|---|---|
+| Beide Verbindungen | Salzvorrat, Füllstand, Reichweite in Tagen, Salzalarm, Salzmangel, geringe Reichweite, Kommunikationsstörung und letzter Erfolg |
+| Zusätzlich beim Raspberry Pi | Wasser heute, letzte und nächste Regeneration sowie verbleibende Weichwassermenge |
+
+Neue Instanzen erstellen damit **8 Variablen beim Shelly und 12 beim Pi**. Nach einem Update bleiben bisher angelegte Variablen zunächst aktiv. **Standardauswahl** setzt die Häkchen im Formular zurück. Vor dem Übernehmen weitere benötigte Werte ergänzen, etwa den fortlaufenden Wasserzähler für das Archiv oder Warnungen für InfoCenter.
+
+**Abwählen stoppt die Aktualisierung der betreffenden Symcon-Variable.** Bereits angelegte Objekte bleiben mit ihrem letzten Wert im Objektbaum. Beim erneuten Aktivieren verwendet das Modul dieselbe ID, sofern das Objekt noch existiert. Wer den Objektbaum aufräumen möchte, kann abgewählte Variablen nach Prüfung von Verknüpfungen und Archivdaten manuell entfernen. Solange sie abgewählt sind, legt das Modul sie nicht wieder an.
+
+Das Modul liest die Gerätedaten weiterhin vollständig und hält die letzten Werte der abgewählten Ausgaben intern im Instanzattribut `InternalValues`. So funktionieren Kachel, Warnberechnungen und lokale Salzverwaltung unabhängig von der Auswahl. Die Auswahl ändert keine Archiveinstellungen.
+
 ## Messwerte und InfoCenter
 
 Die folgenden Identifikatoren gehören zu den Variablen unterhalb der Instanz. Im [InfoCenter](https://github.com/mb-stern/InfoCenter) für jede gewünschte Warnung eine boolesche Bedingung **Ein** wählen. Die Verknüpfung erfolgt über die jeweilige Variablen-ID in der eigenen Installation.

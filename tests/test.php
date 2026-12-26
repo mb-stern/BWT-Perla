@@ -4,7 +4,7 @@ declare(strict_types=1);
 class IPSModuleStrict {
     public function ApplyChanges(): void {}
     public int $InstanceID=1;
-    public array $vars=[], $attr=['Ledger'=>'{}','Saved'=>'{}','Names'=>'{}','Device'=>''];
+    public array $vars=[], $attr=['Selected'=>'null','InternalValues'=>'{}','Ledger'=>'{}','Saved'=>'{}','Names'=>'{}','Device'=>''];
     public function ReadPropertyBoolean($id){return true;}
     public function ReadPropertyInteger($id){return 15;}
     public function ReadPropertyString($id){return getenv($id) ?: '';}

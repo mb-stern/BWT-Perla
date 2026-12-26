@@ -60,6 +60,77 @@ class BWTPerla extends IPSModuleStrict
         'WaterSinceCycle'=>['Integer','Wasser seit Regenerationsbeginn']
     ];
 
+    private const STANDARD = [
+        'Salt','Level','Days','Alarm','Low','Short','Offline','Updated',
+        'WaterToday','LastRegenAt','NextRegenAt','RemainingSoftWater'
+    ];
+
+    private ?array $selection=null;
+    private ?array $internal=null;
+
+    private function selected(): array
+    {
+        return $this->selection ??= json_decode($this->ReadAttributeString('Selected'),true)
+            ?? array_fill_keys(array_keys(self::FIELDS+self::PI_FIELDS),true);
+    }
+
+    private function internalValues(): array
+    {
+        return $this->internal ??= json_decode($this->ReadAttributeString('InternalValues'),true) ?? [];
+    }
+
+    private function reading(string $id): mixed
+    {
+        if (isset($this->selected()[$id])) return $this->GetValue($id);
+        return $this->internalValues()[$id] ?? self::emptyValue($id,(self::FIELDS+self::PI_FIELDS)[$id][0]);
+    }
+
+    private function record(string $id,mixed $value): void
+    {
+        if (isset($this->selected()[$id])) {
+            $this->SetValue($id,$value);
+        } else {
+            $this->internalValues();
+            $this->internal[$id]=$value;
+        }
+    }
+
+    private function choices(): array
+    {
+        $stored=json_decode($this->ReadPropertyString('Variables'),true) ?? [];
+        $enabled=array_fill_keys(self::STANDARD,true);
+        // Beim ersten Update laufende Aufzeichnungen erhalten.
+        if (!$stored) {
+            $previous=json_decode($this->ReadAttributeString('Selected'),true);
+            if ($previous!==null) return $previous;
+            foreach (self::FIELDS+self::PI_FIELDS as $id=>$_) {
+                if (@IPS_GetObjectIDByIdent($id,$this->InstanceID)!==false) $enabled[$id]=true;
+            }
+        }
+        foreach ($stored as $row) {
+            $id=$row['Ident'] ?? '';
+            if (!isset(self::FIELDS[$id]) && !isset(self::PI_FIELDS[$id])) continue;
+            if (!empty($row['Active'])) $enabled[$id]=true;
+            else unset($enabled[$id]);
+        }
+        return $enabled;
+    }
+
+    private function rowsFor(array $enabled): array
+    {
+        $rows=[];
+        foreach (self::FIELDS+self::PI_FIELDS as $id=>[$type,$label]) {
+            $rows[]=['Ident'=>$id,'Active'=>isset($enabled[$id]),'Label'=>$label,
+                'Source'=>isset(self::PI_FIELDS[$id]) ? 'Nur Pi' : 'Beide'];
+        }
+        return $rows;
+    }
+
+    public function StandardVariables(): void
+    {
+        $this->UpdateFormField('Variables','values',json_encode($this->rowsFor(array_fill_keys(self::STANDARD,true)),JSON_THROW_ON_ERROR));
+    }
+
     private function usePi(): bool { return $this->ReadPropertyInteger('Transport')===1; }
     private function fields(): array { return self::FIELDS+($this->usePi() ? self::PI_FIELDS : []); }
 
@@ -117,6 +188,9 @@ class BWTPerla extends IPSModuleStrict
     public function Create(): void
     {
         parent::Create();
+        $this->RegisterPropertyString('Variables','[]');
+        $this->RegisterAttributeString('Selected','null');
+        $this->RegisterAttributeString('InternalValues','{}');
         $this->RegisterPropertyInteger('Transport',0);
         $this->RegisterPropertyString('PiHost','');
         $this->RegisterPropertyString('PiToken','');
@@ -140,11 +214,23 @@ class BWTPerla extends IPSModuleStrict
     public function ApplyChanges(): void
     {
         parent::ApplyChanges();
+        $this->internal=null;
+        $this->internalValues();
+        $this->selection=$this->choices();
+        $this->WriteAttributeString('Selected',json_encode($this->selection,JSON_THROW_ON_ERROR));
         $pos=0;
         foreach ($this->fields() as $id=>[$type,$name]) {
-            $new=isset(self::PI_FIELDS[$id]) && @IPS_GetObjectIDByIdent($id,$this->InstanceID)===false;
-            $this->{'RegisterVariable'.$type}($id,$name,self::presentation($id),++$pos);
-            if ($new) $this->SetValue($id,self::emptyValue($id,$type));
+            ++$pos;
+            $new=@IPS_GetObjectIDByIdent($id,$this->InstanceID)===false;
+            if (!isset($this->selection[$id])) {
+                if (!$new && !isset($this->internal[$id])) $this->internal[$id]=$this->GetValue($id);
+                continue;
+            }
+            $this->{'RegisterVariable'.$type}($id,$name,self::presentation($id),$pos);
+            if (isset($this->internal[$id]) || $new) {
+                $this->record($id,$this->internal[$id] ?? self::emptyValue($id,$type));
+                unset($this->internal[$id]);
+            }
             $variable=$this->GetIDForIdent($id);
             // Nur frühere Standardnamen anpassen. Eigene Namen bleiben erhalten.
             $unit=$id==='Years' ? 'kg' : (self::UNITS[$id][0] ?? '');
@@ -157,15 +243,15 @@ class BWTPerla extends IPSModuleStrict
             foreach (self::PI_FIELDS as $id=>[$type]) {
                 if ($id==='WaterMeter') continue;
                 if ($this->usePi() || @IPS_GetObjectIDByIdent($id,$this->InstanceID)!==false) {
-                    $this->SetValue($id,self::emptyValue($id,$type));
+                    $this->record($id,self::emptyValue($id,$type));
                 }
             }
             $this->WriteAttributeInteger('LastTransport',$this->ReadPropertyInteger('Transport'));
-            $this->SetValue('Status','Übertragungsweg gewechselt · Abruf ausstehend');
-            $this->SetValue('Offline',true);
+            $this->record('Status','Übertragungsweg gewechselt · Abruf ausstehend');
+            $this->record('Offline',true);
         }
         $addr = $this->address();
-        if ($this->ReadAttributeString('Device')!==$addr || !$this->GetValue('Updated')) {
+        if ($this->ReadAttributeString('Device')!==$addr || !$this->reading('Updated')) {
             if ($this->ReadAttributeString('Device')!==$addr) {
                 $saved=json_decode($this->ReadAttributeString('Saved'),true);
                 $saved[$this->ReadAttributeString('Device')]=$this->ReadAttributeString('Ledger');
@@ -174,21 +260,21 @@ class BWTPerla extends IPSModuleStrict
                 $this->WriteAttributeString('Device',$addr);
             }
             foreach ($this->fields() as $id=>[$type]) {
-                $this->SetValue($id,self::emptyValue($id,$type));
+                $this->record($id,self::emptyValue($id,$type));
             }
-            foreach (['Updated','RSSI'] as $id) $this->SetValue($id,0);
-            $this->SetValue('Offline',true);
-            $this->SetValue('Status','Noch keine Messung');
+            foreach (['Updated','RSSI'] as $id) $this->record($id,0);
+            $this->record('Offline',true);
+            $this->record('Status','Noch keine Messung');
         }
-        if (!$this->GetValue('Updated')) $this->dateView('Updated',false);
+        if (!$this->reading('Updated')) $this->dateView('Updated',false);
         if ($this->usePi()) {
-            foreach (['RefillAt','LastRegenAt','NextRegenAt'] as $id) $this->dateView($id,$this->GetValue($id)>0);
+            foreach (['RefillAt','LastRegenAt','NextRegenAt'] as $id) $this->dateView($id,$this->reading($id)>0);
         }
         $ready=$addr!=='' && ($this->usePi()
             ? trim($this->ReadPropertyString('PiHost'))!=='' && trim($this->ReadPropertyString('PiToken'))!==''
             : $this->ReadPropertyInteger('Shelly') || $this->ReadPropertyString('Host')!=='');
-        if ($this->GetValue('Updated')>0 && $this->ledger()) {
-            $a=$this->migrateBalance($this->ledger(),$this->GetValue('Firmware'),$this->GetValue('Capacity'));
+        if ($this->reading('Updated')>0 && $this->ledger()) {
+            $a=$this->migrateBalance($this->ledger(),$this->reading('Firmware'),$this->reading('Capacity'));
             $this->WriteAttributeString('Ledger',json_encode($a,JSON_THROW_ON_ERROR));
             $this->balance($a);
         }
@@ -199,18 +285,19 @@ class BWTPerla extends IPSModuleStrict
 
     private static function emptyValue(string $id,string $type): mixed
     {
-        if (in_array($id,['NextRegenAt','LastRegenAt','RefillAt','WaterMeter'],true)) return 0;
+        if (in_array($id,['NextRegenAt','LastRegenAt','RefillAt','WaterMeter','Updated','RSSI'],true)) return 0;
         return match($type){'String'=>'','Boolean'=>false,'Float'=>-1.0,default=>-1};
     }
 
     private function setDate(string $id,int $stamp): void
     {
-        if (($this->GetValue($id)>0)!==($stamp>0)) $this->dateView($id,$stamp>0);
-        $this->SetValue($id,$stamp);
+        if (($this->reading($id)>0)!==($stamp>0)) $this->dateView($id,$stamp>0);
+        $this->record($id,$stamp);
     }
 
     private function dateView(string $id,bool $known): void
     {
+        if (!isset($this->selected()[$id])) return;
         $fields=$this->fields();
         $position=array_search($id,array_keys($fields),true)+1;
         $this->RegisterVariableInteger($id,$fields[$id][1],self::presentation($id,$known),$position);
@@ -295,14 +382,26 @@ class BWTPerla extends IPSModuleStrict
                 'onChange'=>'if ($Shelly > 0) BWTP_ChooseShelly($id, $Shelly, $Host, $Address);'],
             ['type'=>'Label','name'=>'DeviceName','caption'=>'AQA · '.($devices[1]['caption'] ?? 'Noch nicht gewählt')],
             ['type'=>'Select','name'=>'Address','caption'=>'AQA-Gerät','width'=>'400px','visible'=>false,'options'=>$devices],
-            ['type'=>'Label','name'=>'Result','caption'=>$this->GetValue('Status')],
+            ['type'=>'Label','name'=>'Result','caption'=>$this->reading('Status')],
             ['type'=>'ExpansionPanel','name'=>'ShellyAdvanced','visible'=>!$pi,'caption'=>'Manuelle Shelly-Adresse','expanded'=>false,'items'=>[
                 ['type'=>'ValidationTextBox','name'=>'Host','caption'=>'Hostname oder IPv4 (leer für automatische Suche)'],
             ]],
             ['type'=>'NumberSpinner','name'=>'Minutes','caption'=>'Minuten (0 = manuell)','minimum'=>0,'maximum'=>1440],
             ['type'=>'NumberSpinner','name'=>'MinPercent','caption'=>'Salzwarnung ab (%)','minimum'=>0,'maximum'=>100],
             ['type'=>'NumberSpinner','name'=>'MinDays','caption'=>'Reichweitenwarnung ab (Tage)','minimum'=>0],
-            ['type'=>'CheckBox','name'=>'Manage','caption'=>'Lokale Salzverwaltung aktivieren']
+            ['type'=>'CheckBox','name'=>'Manage','caption'=>'Lokale Salzverwaltung aktivieren'],
+            ['type'=>'ExpansionPanel','caption'=>'Variablen','expanded'=>false,'items'=>[
+                ['type'=>'Label','caption'=>'Abgewählte Variablen bleiben bestehen und erhalten keine neuen Werte.'],
+                ['type'=>'Button','caption'=>'Standardauswahl','onClick'=>'BWTP_StandardVariables($id);'],
+                ['type'=>'List','name'=>'Variables','rowCount'=>12,'add'=>false,'delete'=>false,
+                    'loadValuesFromConfiguration'=>false,'values'=>$this->rowsFor($this->selected()),
+                    'columns'=>[
+                        ['name'=>'Ident','caption'=>'Ident','width'=>'100px','visible'=>false,'save'=>true],
+                        ['name'=>'Active','caption'=>'Aktiv','width'=>'80px','edit'=>['type'=>'CheckBox'],'save'=>true],
+                        ['name'=>'Label','caption'=>'Variable','width'=>'auto','quickFilter'=>true],
+                        ['name'=>'Source','caption'=>'Verbindung','width'=>'105px','quickFilter'=>true]
+                    ]]
+            ]]
         ];
         $actions=[['type'=>'Button','caption'=>'Jetzt aktualisieren','onClick'=>'BWTP_UpdateNow($id);']];
         return json_encode(['elements'=>$items,'actions'=>$actions],JSON_THROW_ON_ERROR);
@@ -315,7 +414,7 @@ class BWTPerla extends IPSModuleStrict
             $this->UpdateFormField($name,'visible',$transport===0);
         }
         $this->UpdateFormField('Shelly','visible',false);
-        $this->UpdateFormField('Result','caption',$transport===(int)$this->usePi() ? $this->GetValue('Status') : 'Änderung noch nicht übernommen.');
+        $this->UpdateFormField('Result','caption',$transport===(int)$this->usePi() ? $this->reading('Status') : 'Änderung noch nicht übernommen.');
     }
 
     public function FindPi(string $host,string $token,string $address): void
@@ -336,7 +435,7 @@ class BWTPerla extends IPSModuleStrict
     public function UpdateNow(): void
     {
         $this->Refresh();
-        $this->UpdateFormField('Result','caption',$this->GetValue('Status'));
+        $this->UpdateFormField('Result','caption',$this->reading('Status'));
     }
 
     public function Discover(int $selected,string $host,string $address): void
@@ -570,10 +669,10 @@ class BWTPerla extends IPSModuleStrict
     {
         $hint=$this->usePi() ? ($a['pi']['summary'] ?? 'Noch kein E1-Vergleich') :
             ($a['hint'] ?? 'Kein Hinweis aus dem Salzverlauf');
-        $this->SetValue('CycleSalt',$hint);
-        $this->SetValue('MinSalt',(float)($a['minSalt'] ?? -1));
-        $this->SetValue('LastRise',(float)($a['lastRise'] ?? -1));
-        $this->SetValue('LastDrop',(float)($a['lastDrop'] ?? -1));
+        $this->record('CycleSalt',$hint);
+        $this->record('MinSalt',(float)($a['minSalt'] ?? -1));
+        $this->record('LastRise',(float)($a['lastRise'] ?? -1));
+        $this->record('LastDrop',(float)($a['lastDrop'] ?? -1));
         $event='Noch keine Änderung beobachtet';
         foreach (array_reverse($a['changes'] ?? []) as $row) {
             if (empty($row['delta'])) continue;
@@ -581,19 +680,19 @@ class BWTPerla extends IPSModuleStrict
             $event=sprintf('%s · %s · %+.3f kg',date('d.m.Y H:i',$row['to']),$action,$row['delta']);
             break;
         }
-        $this->SetValue('SaltEvent',$event);
-        $this->SetValue('SaltChanges',json_encode($a['changes'] ?? [],JSON_THROW_ON_ERROR));
-        $this->SetValue('Annual',(float)($a['years'][date('Y')] ?? 0));
-        $this->SetValue('Years',json_encode($a['years'],JSON_THROW_ON_ERROR));
+        $this->record('SaltEvent',$event);
+        $this->record('SaltChanges',json_encode($a['changes'] ?? [],JSON_THROW_ON_ERROR));
+        $this->record('Annual',(float)($a['years'][date('Y')] ?? 0));
+        $this->record('Years',json_encode($a['years'],JSON_THROW_ON_ERROR));
         $local=$this->ReadPropertyBoolean('Manage');
         $kg=$local ? $a['local'] : $a['last'];
         $days=$kg<=0 ? 0 : -1;
         if ($this->usePi()) {
             $pi=$a['pi'] ?? [];
-            $forecast=PerlaStatistics::forecast($pi,(float)$kg,(float)$this->GetValue('Dose'),time());
+            $forecast=PerlaStatistics::forecast($pi,(float)$kg,(float)$this->reading('Dose'),time());
             [$days,$end]=$forecast;
             if (!empty($pi['more'])) $forecast[2]=null;
-            $this->SetValue('Weeks',$days<0 ? -1 : intdiv($days,7));
+            $this->record('Weeks',$days<0 ? -1 : intdiv($days,7));
             $this->setDate('RefillAt',$end);
             if ($pi && (($pi['prediction'] ?? null)!==$end || ($pi['predictionKey'] ?? null)!==($forecast[2] ?? null))) {
                 $a['pi']['prediction']=$end;
@@ -603,11 +702,11 @@ class BWTPerla extends IPSModuleStrict
         } elseif ($a['used']>0 && time()-$a['start']>=86400) {
             $days=(int)floor($kg*(time()-$a['start'])/86400/$a['used']);
         }
-        $this->SetValue('Days',$days);
-        $this->SetValue('Short',$days>=0 && $days<=$this->ReadPropertyInteger('MinDays'));
-        $this->SetValue('Low',$kg*100<=$this->GetValue('Capacity')*$this->ReadPropertyInteger('MinPercent'));
-        $this->SetValue('Local',$local ? (float)$a['local'] : -1.0);
-        $this->SetValue('History',json_encode($a['log'],JSON_UNESCAPED_UNICODE));
+        $this->record('Days',$days);
+        $this->record('Short',$days>=0 && $days<=$this->ReadPropertyInteger('MinDays'));
+        $this->record('Low',$kg*100<=$this->reading('Capacity')*$this->ReadPropertyInteger('MinPercent'));
+        $this->record('Local',$local ? (float)$a['local'] : -1.0);
+        $this->record('History',json_encode($a['log'],JSON_UNESCAPED_UNICODE));
     }
 
     public function Refresh(): void
@@ -630,29 +729,29 @@ class BWTPerla extends IPSModuleStrict
                 [$v,$quarters]=$bridge->read($addr,$this->ledger()['pi'] ?? []);
             } else {
                 $c=$this->client();
-                try { $r=$c->scan($addr); if (isset($r[$addr])) $this->SetValue('RSSI',$r[$addr]['rssi']); }
+                try { $r=$c->scan($addr); if (isset($r[$addr])) $this->record('RSSI',$r[$addr]['rssi']); }
                 catch (Throwable $e) { $this->SendDebug('Scan',$e->getMessage(),0); }
                 $v=$c->read($addr);
             }
             if ($addr!==$this->address() || $pi!==$this->usePi()) throw new RuntimeException('Gerät gewechselt');
             foreach ($v as $id=>$value) {
                 if ($id==='LastRegenAt' || $id==='NextRegenAt') $this->setDate($id,$value);
-                else $this->SetValue($id,$value);
+                else $this->record($id,$value);
             }
             if ($pi) $this->SendDebug('E3',$quarters['debug'] ?? '',0);
             $this->account($v,$quarters);
-            if (!$this->GetValue('Updated')) $this->dateView('Updated',true);
-            $this->SetValue('Updated',time());
-            $this->SetValue('Offline',false);
-            $this->SetValue('Status',($pi ? 'Raspberry Pi' : 'Shelly').' · Abfrage erfolgreich · BLE getrennt'.
+            if (!$this->reading('Updated')) $this->dateView('Updated',true);
+            $this->record('Updated',time());
+            $this->record('Offline',false);
+            $this->record('Status',($pi ? 'Raspberry Pi' : 'Shelly').' · Abfrage erfolgreich · BLE getrennt'.
                 ($pi ? ' · '.$v['PeriodStatus'] : ''));
             $this->WriteAttributeInteger('Failures',0);
             $next=$this->interval();
             if ($next && !empty($quarters['more'])) $next=5000;
             $this->SetTimerInterval('Poll',$next);
         } catch (Throwable $e) {
-            $this->SetValue('Offline',true);
-            $this->SetValue('Status',$e->getMessage());
+            $this->record('Offline',true);
+            $this->record('Status',$e->getMessage());
             $n=min(3,$this->ReadAttributeInteger('Failures')+1);
             $this->WriteAttributeInteger('Failures',$n);
             $this->SetTimerInterval('Poll',min($this->interval(),[0,60000,180000,900000][$n]));
@@ -660,7 +759,7 @@ class BWTPerla extends IPSModuleStrict
             IPS_SemaphoreLeave($gateway);
             IPS_SemaphoreLeave($key);
             $this->publish();
-            $this->UpdateFormField('Result','caption',$this->GetValue('Status'));
+            $this->UpdateFormField('Result','caption',$this->reading('Status'));
         }
     }
 
@@ -673,7 +772,7 @@ class BWTPerla extends IPSModuleStrict
             $a=$this->ledger();
             if (!$this->ReadPropertyBoolean('Manage') || !isset($a['local'])) throw new RuntimeException('Lokale Verwaltung inaktiv');
             $old=$a['local'];
-            $max=$this->GetValue('Capacity');
+            $max=$this->reading('Capacity');
             if (!is_numeric($Value)) throw new InvalidArgumentException('Menge fehlt');
             $new=round(match($Ident) {
                 'Full'=>$max, 'Correct'=>(float)$Value, 'Add'=>$old+(float)$Value,
@@ -691,13 +790,19 @@ class BWTPerla extends IPSModuleStrict
     private function payload(): string
     {
         $data=[];
-        foreach ($this->fields() as $id=>$_) $data[$id]=$this->GetValue($id);
+        foreach ($this->fields() as $id=>$_) $data[$id]=$this->reading($id);
         $data['Pi']=$this->usePi();
         $data['Manage']=$this->ReadPropertyBoolean('Manage');
         return json_encode($data,JSON_HEX_TAG|JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
-    private function publish(): void { $this->UpdateVisualizationValue($this->payload()); }
+    private function publish(): void
+    {
+        if ($this->internal!==null) {
+            $this->WriteAttributeString('InternalValues',json_encode($this->internal,JSON_THROW_ON_ERROR|JSON_PRESERVE_ZERO_FRACTION));
+        }
+        $this->UpdateVisualizationValue($this->payload());
+    }
 
     public function GetVisualizationTile(): string
     {

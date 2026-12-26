@@ -29,7 +29,7 @@ try {PerlaPi::parse('other',[],$sample,time());verify(false);} catch(RuntimeExce
 
 class TestPiModule extends BWTPerla {
     public bool $pi=true;
-    public function ReadPropertyInteger($id){return $id==='Transport' ? (int)$this->pi : 0;}
+    public function ReadPropertyInteger($id){return match($id){'Transport'=>(int)$this->pi,'MinPercent'=>20,default=>0};}
     public function ReadPropertyString($id){
         return ['Address'=>'aa:bb:cc:dd:ee:ff','PiHost'=>'127.0.0.1','PiToken'=>str_repeat('a',64)][$id] ?? '';
     }
@@ -65,6 +65,15 @@ if (in_array('--mock-http',$argv,true)) {
     verify(!$instance->vars['Regenerating'] && $instance->vars['CyclesToday']===0);
     verify($instance->vars['LastRegenAt']===0 && $instance->vars['RefillAt']===0);
     verify(!str_contains($instance->GetVisualizationTile(),str_repeat('a',64)));
+    // Auch ohne eine einzige Ausgabe muss der nächste Abruf die Kachel versorgen.
+    $silent=new TestPiModule();
+    $silent->attr=$instance->attr;
+    $silent->attr['Selected']='[]';
+    $silent->Refresh();
+    $current=json_decode($silent->attr['InternalValues'],true);
+    verify(!$silent->vars && !$silent->views && !$current['Offline']);
+    verify($current['Salt']===5.25 && $current['SampleCount']===2880 && $current['WaterMeter']===37);
+    verify($current['Updated']>0 && $current['Low']===true);
     echo "HTTP OK\n";
 }
 echo "Pi OK\n";
