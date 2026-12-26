@@ -14,6 +14,7 @@ class BWTPerla extends IPSModuleStrict
         'CycleWindow'=>'Regenerationsstarts im Zeitfenster',
         'CycleQuarter'=>['Letzter Regenerationsstart (Viertelstundenindex)','Letzte Regenerationsmarkierung (Viertelstundenindex)'],
         'WaterSinceCycle'=>['Wasser seit Regenerationsbeginn','Wasser ab markiertem Intervall'],
+        'Capacity'=>['Maximale Kapazität','Maximale Kapazität (kg)'],
         'Dose'=>'Salz je Regeneration',
     ];
 
@@ -26,7 +27,7 @@ class BWTPerla extends IPSModuleStrict
         'MinSalt'=>['Float','Niedrigster beobachteter Salzvorrat'],
         'LastRise'=>['Float','Letzte Zunahme des Salzvorrats'],
         'LastDrop'=>['Float','Letzte Abnahme des Salzvorrats'],
-        'Capacity'=>['Integer','Maximale Kapazität'], 'Dose'=>['Float','Solldosis je voller Regeneration'],
+        'Capacity'=>['Integer','Kapazität laut Gerät (ganze kg)'], 'Dose'=>['Float','Solldosis je voller Regeneration'],
         'Alarm'=>['Boolean','Salzalarm Gerät'], 'Low'=>['Boolean','Salzmangel berechnet'],
         'Days'=>['Integer','Reichweite geschätzt'], 'Short'=>['Boolean','Geringe Reichweite berechnet'],
         'Firmware'=>['String','Firmware'], 'Radio'=>['String','Bluetooth-Firmware'],
@@ -202,6 +203,7 @@ class BWTPerla extends IPSModuleStrict
         $this->RegisterPropertyInteger('MinPercent',10);
         $this->RegisterPropertyInteger('ScaleHeight',0);
         $this->RegisterPropertyInteger('ScaleMax',0);
+        $this->RegisterPropertyString('ScaleCapacity','');
         $this->RegisterPropertyInteger('MinDays',14);
         $this->RegisterAttributeString('Names','{}');
         $this->RegisterAttributeString('Ledger','{}');
@@ -303,6 +305,25 @@ class BWTPerla extends IPSModuleStrict
     private function address(): string { return strtolower(trim($this->ReadPropertyString('Address'))); }
     private function interval(): int { return max(0,min(1440,$this->ReadPropertyInteger('Minutes')))*60000; }
 
+    // Der BLE-Name gehört zur ausgewählten Adresse. 52 kg allein identifizieren kein Modell.
+    private function saltScale(): array
+    {
+        $names=json_decode($this->ReadAttributeString('Names'),true) ?? [];
+        $name=$names[$this->address()] ?? '';
+        $raw=(int)$this->reading('Capacity');
+        $casa=preg_match('/\bCasa\s*22\s*L\b/i',$name)===1 && ($raw<=0 || $raw===52);
+        $height=$this->ReadPropertyInteger('ScaleHeight');
+        $steps=$this->ReadPropertyInteger('ScaleMax');
+        $configured=str_replace(',','.',trim($this->ReadPropertyString('ScaleCapacity')));
+        $manual=preg_match('/^[0-9]{1,4}(?:\.[0-9]{1,3})?$/D',$configured) ? (float)$configured : 0;
+        return [
+            'ScaleHeight'=>$height ?: ($casa ? 60 : 0),
+            'ScaleMax'=>$casa ? 30 : $steps,
+            'Capacity'=>$casa ? 52.5 : ($manual>0 ? $manual : $raw),
+            'Casa22'=>$casa
+        ];
+    }
+
     private function devices(array $found,string $selected): array
     {
         $names=json_decode($this->ReadAttributeString('Names'),true);
@@ -321,6 +342,7 @@ class BWTPerla extends IPSModuleStrict
     public function GetConfigurationForm(): string
     {
         $devices=$this->devices([],$this->ReadPropertyString('Address'));
+        $scale=$this->saltScale();
         $items=[
             ['type'=>'Select','name'=>'Receiver','caption'=>'Bluetooth-Verbindung','width'=>'260px',
                 'options'=>[['caption'=>'Raspberry Pi','value'=>1],['caption'=>'ESP32 (ESPHome)','value'=>2]]],
@@ -335,10 +357,11 @@ class BWTPerla extends IPSModuleStrict
             ['type'=>'NumberSpinner','name'=>'MinDays','caption'=>'Reichweitenwarnung ab (Tage)','minimum'=>0],
             ['type'=>'CheckBox','name'=>'Manage','caption'=>'Lokale Salzverwaltung aktivieren'],
             ['type'=>'ExpansionPanel','caption'=>'Salzskala für die Kachel','expanded'=>false,'items'=>[
-                ['type'=>'Label','caption'=>'Für die lineare Schätzung beide Werte eintragen. Die Höhe vom Boden bis zur höchsten Stufe messen. Der Behälterrand ist keine Füllvorgabe.'],
+                ['type'=>'Label','caption'=>($scale['Casa22'] ? 'Casa 22L · 30 Stufen · 52,5 kg · 0 cm verwendet den Richtwert 60 cm.' : 'Höchste Stufe am Gerät ablesen. Kapazität leer lassen für den Gerätewert. Ohne Stufenangabe entfällt die Tabelle.')],
                 ['type'=>'NumberSpinner','name'=>'ScaleHeight','caption'=>'Innenhöhe bis zur höchsten Stufe (cm)','minimum'=>0],
-                ['type'=>'NumberSpinner','name'=>'ScaleMax','caption'=>'Höchste Stufe am Gerät','minimum'=>0],
-                ['type'=>'Label','caption'=>'Beide Werte auf 0 lassen, um die bisherige Tabelle der Casa 22L zu verwenden.']
+                ['type'=>'NumberSpinner','name'=>'ScaleMax','caption'=>'Höchste Stufe am Gerät','minimum'=>0,'visible'=>!$scale['Casa22']],
+                ['type'=>'ValidationTextBox','name'=>'ScaleCapacity','caption'=>'Salzkapazität in kg (optional)','visible'=>!$scale['Casa22'],'regExp'=>'^([0-9]{1,4}([.,][0-9]{1,3})?)?$'],
+                ['type'=>'Label','caption'=>'Vom Boden bis zur höchsten Stufe messen. Die Höhe ist eine Schätzung und keine Füllvorgabe.']
             ]],
             ['type'=>'ExpansionPanel','caption'=>'Variablen','expanded'=>false,'items'=>[
                 ['type'=>'Label','caption'=>'Standardauswahl mit 12 Basiswerten und 10 weiteren Gerätewerten. Abgewählte Werte bleiben in der Kachel verfügbar. Abgewählte Objekte erhalten keine neuen Werte.'],
@@ -577,7 +600,9 @@ class BWTPerla extends IPSModuleStrict
         }
         $this->record('Days',$days);
         $this->record('Short',$days>=0 && $days<=$this->ReadPropertyInteger('MinDays'));
-        $this->record('Low',$kg*100<=$this->reading('Capacity')*$this->ReadPropertyInteger('MinPercent'));
+        $capacity=$this->saltScale()['Capacity'];
+        if ($capacity>0) $this->record('Level',min(100.0,round(100*$a['last']/$capacity,1)));
+        $this->record('Low',$kg*100<=$capacity*$this->ReadPropertyInteger('MinPercent'));
         $this->record('Local',$local ? (float)$a['local'] : -1.0);
         $this->record('History',json_encode($a['log'],JSON_UNESCAPED_UNICODE));
     }
@@ -601,6 +626,7 @@ class BWTPerla extends IPSModuleStrict
             [$v,$quarters]=$bridge->read($addr,$this->ledger()['pi'] ?? []);
             if ($addr!==$this->address() || $esp!==$this->esp()) throw new RuntimeException('Gerät gewechselt');
             foreach ($v as $id=>$value) {
+                if ($id==='Level') continue; // Erst mit der wirksamen Kapazität in balance() berechnen.
                 if ($id==='LastRegenAt') $this->setDate($id,$value);
                 else $this->record($id,$value);
             }
@@ -637,7 +663,7 @@ class BWTPerla extends IPSModuleStrict
             $a=$this->ledger();
             if (!$this->ReadPropertyBoolean('Manage') || !isset($a['local'])) throw new RuntimeException('Lokale Verwaltung inaktiv');
             $old=$a['local'];
-            $max=$this->reading('Capacity');
+            $max=$this->saltScale()['Capacity'];
             if (!is_numeric($Value)) throw new InvalidArgumentException('Menge fehlt');
             $new=round(match($Ident) {
                 'Full'=>$max, 'Correct'=>(float)$Value, 'Add'=>$old+(float)$Value,
@@ -657,8 +683,7 @@ class BWTPerla extends IPSModuleStrict
         $data=[];
         foreach ($this->fields() as $id=>$_) $data[$id]=$this->reading($id);
         $data['Pi']=true;
-        $data['ScaleHeight']=$this->ReadPropertyInteger('ScaleHeight');
-        $data['ScaleMax']=$this->ReadPropertyInteger('ScaleMax');
+        $data=array_replace($data,$this->saltScale());
         $data['Manage']=$this->ReadPropertyBoolean('Manage');
         return json_encode($data,JSON_HEX_TAG|JSON_INVALID_UTF8_SUBSTITUTE);
     }

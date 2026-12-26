@@ -154,3 +154,35 @@ foreach ([1,2] as $_) {
     verify($upgraded->vars['Local']===4.755);
 }
 echo "Variablenauswahl und Übernahme OK\n";
+
+// Kalibrierung gehört zur ausgewählten Bluetooth-Adresse, auch ohne aktive Einzelvariablen.
+$model=new class extends SwitchFixture {
+    public array $settings=['MinPercent'=>10];
+    public bool $manage=false;
+    public function ReadPropertyInteger($key){return $this->settings[$key] ?? parent::ReadPropertyInteger($key);}
+    public function ReadPropertyString($key){return $this->settings[$key] ?? parent::ReadPropertyString($key);}
+    public function ReadPropertyBoolean($key){return $this->manage;}
+};
+$model->attr['Names']=json_encode([$mac=>'BWT Casa 22L 0000-0001']);
+$model->attr['Selected']='[]';
+$model->ApplyChanges();
+$account=new ReflectionMethod(BWTPerla::class,'account');
+foreach ([[210000,100.0,false],[105000,50.0,false],[21001,10.0,false],[21000,10.0,true]] as [$raw,$pct,$low]) {
+    $reading=PerlaClient::decode(pack('VvvvvCCCxxxxx',$raw,770,1538,1980,52,18,2,21));
+    foreach ($reading as $id=>$value) $write->invoke($model,$id,$value);
+    $account->invoke($model,$reading);
+    $tile=json_decode($payload->invoke($model),true);
+    verify($tile['Casa22'] && $tile['Capacity']===52.5 && $tile['ScaleHeight']===60 && $tile['ScaleMax']===30);
+    verify((float)$tile['Level']===$pct && $tile['Low']===$low && $model->vars['Capacity']===52);
+}
+$model->manage=true;
+$model->RequestAction('Full',0);
+verify(json_decode($payload->invoke($model),true)['Local']===52.5);
+$model->settings+=['ScaleHeight'=>56,'ScaleMax'=>16,'ScaleCapacity'=>'32,5'];
+$scale=new ReflectionMethod(BWTPerla::class,'saltScale');
+verify($scale->invoke($model)===['ScaleHeight'=>56,'ScaleMax'=>30,'Capacity'=>52.5,'Casa22'=>true]);
+$model->attr['Names']=json_encode([$mac=>'BWT Casa 12L','other'=>'BWT Casa 22L']);
+verify($scale->invoke($model)===['ScaleHeight'=>56,'ScaleMax'=>16,'Capacity'=>32.5,'Casa22'=>false]);
+$model->settings=[];
+verify($scale->invoke($model)===['ScaleHeight'=>0,'ScaleMax'=>0,'Capacity'=>52,'Casa22'=>false]);
+echo "Salzskala und Warnschwelle OK\n";

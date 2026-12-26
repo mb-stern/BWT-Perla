@@ -139,7 +139,7 @@ Der Dienst abonniert E1, liest E4 und E3, prüft das Geräteformat und fordert �
 
 **Salz.** E1 liefert die Markierung, E3 den Vorrat und die Solldosis. Das Modul vergleicht den gespeicherten Salzverlauf mit dem letzten markierten Intervall. Der Messzeitraum muss dieses Intervall berühren, darf höchstens 30 Minuten lang sein und spätestens 30 Minuten nach Intervallbeginn enden. Auch eine vor der Übertragung von E1 erkannte Abnahme bleibt damit zuordenbar. Bei fehlenden, mehrdeutigen oder als Korrektur erkannten Änderungen bleibt LastCycleSalt unbekannt.
 
-Für die Casa 22L mit Firmware 2.21 gilt die [Kalibrierung des Vorrats](https://github.com/Micka41/bwt-aqa-perla-ble/issues/4). Der [Referenzcode](https://github.com/Micka41/bwt-aqa-perla-ble/blob/main/custom_components/bwt_aqa_perla_ble/coordinator.py) liest die Dosis separat in Gramm. Beispiel für eine manuelle Regeneration
+Für die Casa 22L mit Firmware 2.21 gilt die [Kalibrierung des Vorrats](https://github.com/Micka41/bwt-aqa-perla-ble/issues/4#issuecomment-4308176099). Der [Referenzcode](https://github.com/Micka41/bwt-aqa-perla-ble/blob/main/custom_components/bwt_aqa_perla_ble/coordinator.py) liest die Dosis separat in Gramm. Beispiel für eine manuelle Regeneration
 
 | Grösse | Rechnung | Wert |
 |---|---|---|
@@ -207,7 +207,7 @@ Die folgenden Identifikatoren gehören zu den Variablen unterhalb der Instanz. I
 | Ident | Bedeutung und Quelle |
 | --- | --- |
 | Alarm | Salzalarm der BWT, Bit 0 im Status |
-| Low | Berechneter Füllstand höchstens am Grenzwert, standardmäßig 10 % (bei 52 kg Kapazität bis einschliesslich 5,2 kg). In der Instanz von 0 bis 100 % einstellbar. |
+| Low | Berechneter Füllstand höchstens am Grenzwert, standardmäßig 10 % (bei der Casa 22L bis einschliesslich 5,25 kg). In der Instanz von 0 bis 100 % einstellbar. |
 | Short | Geschätzte Reichweite höchstens am Grenzwert, standardmäßig 14 Tage. Unbekannte Reichweite löst keine Warnung aus. |
 | Offline | Vor dem ersten Erfolg oder nach einer fehlgeschlagenen Abfrage aktiv |
 | Status, Updated | Letztes Ergebnis und Unix-Zeitpunkt des letzten erfolgreichen Abrufs |
@@ -229,7 +229,7 @@ Unbekannte Messwerte stehen auf −1, fehlende Zeitpunkte und ein unbekanntes RS
 
 Unter **Salzverlauf der BWT** erscheinen bis zu 100 lokal beobachtete Änderungen aus regulären Statusabfragen.
 
-Bei der Casa 22L mit Firmware 2.21 und 52 kg Nennkapazität entsprechen die 30 Eingabestufen laut [Kalibrierung](https://github.com/Micka41/bwt-aqa-perla-ble/issues/4) je 7.000 Rohwerteinheiten bzw. 1,75 kg. Stufe 3 ergibt 5,25 kg und 10,1 %. Sinkt der Vorrat exakt auf eine dieser Stufen, wertet das Modul dies als Korrektur. Der neue Stand dient als Ausgangspunkt. Jahresverbrauch, Verbrauch für die Reichweite und lokaler Vorrat werden dadurch nicht belastet.
+Bei der Casa 22L mit Firmware 2.21 und 52 kg Nennkapazität entsprechen die 30 Eingabestufen laut [Kalibrierung](https://github.com/Micka41/bwt-aqa-perla-ble/issues/4) je 7.000 Rohwerteinheiten bzw. 1,75 kg. Stufe 3 ergibt 5,25 kg und 10 %. Sinkt der Vorrat exakt auf eine dieser Stufen, wertet das Modul dies als Korrektur. Der neue Stand dient als Ausgangspunkt. Jahresverbrauch, Verbrauch für die Reichweite und lokaler Vorrat werden dadurch nicht belastet.
 
 Diese Zuordnung ist eine Schätzung. Eine echte Abnahme auf genau eine Eingabestufe kann übergangen werden. Andere Abnahmen zählen zum geschätzten Verbrauch. Mehrere Änderungen zwischen zwei Abfragen lassen sich nicht trennen.
 
@@ -243,13 +243,11 @@ Symcon speichert den Rechenstand im Instanzattribut **Ledger**. Dazu gehören de
 
 Unter **Salz nachfüllen** zeigt die Kachel auch ohne lokale Salzverwaltung eine Tabelle mit Gesamtvorrat und Einstellstufe. Rest und Sackgewicht selbst addieren. Zwischenwerte lassen sich in **Eigener Gesamtvorrat in kg** eingeben. Die Anzeige löst keine Buchung aus und sendet keine Änderung an die Perla.
 
-Für die getestete Casa 22L (Firmware 2.21, gemeldete Kapazität 52 kg) ergibt Stufe 3 rechnerisch 5,250 kg. Die Kachel nimmt eine lineare Skala mit 1,75 kg je Stufe an und rundet den Gesamtvorrat auf die nächste ganze Stufe von 0 bis 30. Diese Umrechnung ist eine Schätzung. Bei 5 kg Rest und einem Sack mit 20 kg ergibt sich ungefähr Stufe 14. Diesen Gesamtwert an der Anlage selbst einstellen. Die Tabelle erscheint nur bei Firmware 2.21 und 52 kg gemeldeter Kapazität.
+**Casa 22L** erkennt das Modul am gespeicherten Bluetooth-Namen der ausgewählten Anlage (z. B. „BWT Casa 22L …“). Bei fehlendem Namen die AQA-Suche wiederholen. Das Modul verwendet automatisch **30 Stufen und 52,5 kg**. Die bestehende Ganzzahlvariable **Capacity** zeigt weiterhin die vom Gerät gemeldeten 52 kg. Die Kachel, der berechnete Füllstand, die Warnschwelle und die lokale Salzverwaltung verwenden die kalibrierte Kapazität. Stufe 15 entspricht 26,25 kg oder 50 %. Eine abweichende positive Kapazitätsmeldung verhindert die automatische Zuordnung.
 
-**Optionale eigene Skala.** Unter **Salzskala für die Kachel** die Höhe vom Behälterboden bis zur höchsten Stufe in cm und die höchste am Gerät wählbare Stufe eintragen. Nur wenn beide Angaben positiv sind, rechnet die Kachel linear. Bei nur einer Angabe bleibt die Umrechnung ausgeblendet. Beide Werte auf 0 lassen, um die bisherige Tabelle zu behalten.
+**Innenhöhe** unter **Salzskala für die Kachel** in cm eintragen. Bei der Casa 22L verwendet das Modul bei Eingabe 0 den Richtwert **60 cm** aus einer einzelnen Messung der Vorderkante. Die Höhe bis zur höchsten Stufe kann abweichen. Die Kachel rechnet linear und rundet auf die nächste ganze Stufe. Bei 60 cm und 30 Stufen ergeben 30 cm Stufe 15 und 35 cm ungefähr Stufe 18. Die Höhe ist eine Schätzung und keine Füllvorgabe. Sie beeinflusst die Warnung nicht.
 
-Die Kachel multipliziert die gemessene Salzhöhe mit der höchsten Stufe und teilt durch die eingetragene Höhe. Das Ergebnis wird auf eine ganze Stufe gerundet. Beispiel bei 60 cm und 30 Stufen ergeben 30 cm Stufe 15 und 35 cm rechnerisch Stufe 18. Der Behälterrand ist keine Füllvorgabe. Die Skala ist eine Schätzung und steuert weder die Anlage noch die Warnung. Die kg-Tabelle bleibt bei eigener Skala auf die getestete Kombination aus 52 kg, Firmware 2.21 und 30 Stufen beschränkt. Die Eingabe erweitert die Geräteunterstützung des Bluetooth-Dienstes nicht.
-
-**Salzhöhe in cm bei der bisherigen Tabelle.** Eine Nachfüllung von 25 kg erhöhte den Stand bei einer Casa 22L von 3 auf etwa 35 cm. Daraus folgen rund 1,28 cm je kg Höhenzuwachs. Die absolute Höhe setzt einen gleichmässigen Behälterquerschnitt, gleichmässige Schüttung und eine Messung ab Behälterboden voraus. Das ist eine Näherung aus einer einzelnen Beobachtung. Die Tabelle rechnet die Höhe auch ausserhalb von 3 bis 35 cm linear hoch. Die Vorderkante am beobachteten Behälter liegt bei 60 cm. Sobald die gerundete Schätzung diesen Rand erreicht oder überschreitet, zeigt die Tabelle einen Strich. Die Eingabe reicht von 0 bis 59,9 cm. Die Vorderkante ist keine empfohlene Füllhöhe. Aus der gemeldeten Gerätekapazität von 52 kg lässt sich die nutzbare Füllhöhe nicht ableiten. Alternativ lässt sich die gemessene Höhe eingeben. 35 cm ergeben rechnerisch ungefähr 27,3 kg und Stufe 16. Die Eingabe beeinflusst weder die Salzwarnung noch den gespeicherten Vorrat.
+**Andere Modelle** erhalten keine automatischen Casa-Werte. Die höchste Stufe am Gerät und optional die Innenhöhe sowie die Salzkapazität in kg (z. B. 32,5) eintragen. Ohne Kapazitätsangabe gilt der Gerätewert. Die Kapazität beeinflusst auch die Prozentanzeige, die Salzwarnung und die lokale Verwaltung. Bei unbekannter Höchststufe den Wert 0 lassen. Dann entfällt die Umrechnung. Die Skalenkonfiguration erweitert die Geräteunterstützung des Bluetooth-Dienstes nicht.
 
 ## Lokale Salzverwaltung
 
@@ -268,7 +266,7 @@ Grundlage ist die [Protokollanalyse von Micka41](https://github.com/Micka41/bwt-
 | 8–11 | Dosis in g und Kapazität in kg mit je zwei Byte |
 | 12–14 | Flags, Haupt- und Nebenversion |
 
-Beispiel für 2.21 mit Rohwert 153220 und Kapazität 52 kg ergibt 38,305 kg und 73,7 %. Das direkt gemeldete JSON-Prozentfeld zeigte gleichzeitig 100 %. Das Modul berechnet deshalb den Füllstand selbst.
+Beispiel für 2.21 mit Rohwert 153220 und gemeldeter Kapazität 52 kg ergibt bei der Casa 22L 38,305 kg und 73,0 % (bezogen auf 52,5 kg). Das direkt gemeldete JSON-Prozentfeld zeigte gleichzeitig 100 %. Das Modul berechnet deshalb den Füllstand selbst.
 
 Die JSON-Merkmale 0201, 0401 und 0402 enthalten Firmware- und Kapazitätsangaben. Das unveränderte Prozentfeld bleibt im Diagnosewert Bluetooth-JSON sichtbar.
 

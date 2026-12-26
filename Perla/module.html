@@ -50,10 +50,11 @@ footer{flex-wrap:wrap;margin:12px 0}summary{padding:8px 0}
 <div>Rest und Sackgewicht zusammenzählen.</div>
 <table><thead><tr><th>Gesamtvorrat</th><th>Höhe ≈</th><th>Stufe ≈</th></tr></thead><tbody id="levels"></tbody></table>
 <label for="total">Eigener Gesamtvorrat in kg</label>
-<input id="total" type="number" min="0" max="52" step="any" placeholder="kg"><output id="setting" for="total" aria-live="polite"></output>
+<input id="total" type="number" min="0" step="any" placeholder="kg"><output id="setting" for="total" aria-live="polite"></output>
 </div>
-<label for="heightCm">Gemessene Salzhöhe in cm</label>
+<div id="heightInput"><label for="heightCm">Gemessene Salzhöhe in cm</label>
 <input id="heightCm" type="number" min="0" max="59.9" step="0.1" placeholder="cm"><output id="fromHeight" for="heightCm" aria-live="polite"></output>
+</div>
 <p><small id="scaleNote"></small></p>
 </div>
 <div id="booking" hidden>
@@ -82,56 +83,48 @@ function rows(id,items){
  }));
 }
 function cancel(){el('confirm').hidden=true;pending=null}
-// Casa 22L, Firmware 2.21: Stufe 3 entspricht 5,250 kg im Gerät.
-const levelFor=kg=>Math.min(30,Math.round(kg/1.75));
-// Nur die Höhendifferenz wurde gemessen. Die absolute Höhe setzt einen gleichmässigen Querschnitt voraus.
-const cmPerKg=(35-3)/25;
-let height=0,steps=0,custom=false;
-function heightFor(kg){
- if(custom)return fmt(Math.round(kg/1.75*height/steps*10)/10)+' cm';
- const cm=Math.round(kg*cmPerKg);
- return cm<60?cm+' cm':'–';
-}
+let height=0,steps=0,capacity=0;
+const levelFor=kg=>Math.min(steps,Math.round(kg*steps/capacity));
+const heightFor=kg=>height>0?fmt(Math.round(kg*height*10/capacity)/10)+' cm':'–';
 function setupScale(d){
  const h=d.ScaleHeight||0, max=d.ScaleMax||0;
- const casa=d.Firmware==='2.21'&&d.Capacity===52;
- if(height!==h||steps!==max){
+ if(height!==h||steps!==max||capacity!==d.Capacity){
   el('total').value=el('heightCm').value='';
   el('setting').textContent=el('fromHeight').textContent='';
  }
- height=h;steps=max;
- custom=height>0&&steps>0;
- const legacy=!height&&!steps&&casa;
- const kgScale=legacy||(custom&&casa&&steps===30);
+ height=h;steps=max;capacity=d.Capacity;
+ const kgScale=steps>0&&capacity>0;
  el('kgScale').hidden=!kgScale;
- el('heightCm').max=custom?height:59.9;
- el('scaleTitle').textContent=custom?'Salzskala · 0–'+steps+' Stufen':'Perla · 52 kg · Stufen 0–30';
- el('scaleNote').textContent=custom?
+ el('heightCm').max=height;
+ el('heightInput').hidden=height<=0;
+ el('total').max=capacity;
+ el('scaleTitle').textContent=(d.Casa22?'Casa 22L':'Salzskala')+(kgScale?' · '+fmt(capacity)+' kg':'')+' · Stufen 0–'+steps;
+ el('scaleNote').textContent=height>0&&steps>0?
   'Lineare Schätzung mit '+fmt(height)+' cm für '+steps+' Stufen (ca. '+fmt(height/steps)+' cm je Stufe). Die Höhe ist keine Füllvorgabe.':
-  '25 kg erhöhten den Stand von 3 auf etwa 35 cm. Höhen ausserhalb von 3–35 cm sind hochgerechnet. Ab der gemessenen Vorderkante (60 cm) entfällt die Höhenangabe.';
+  'Für die Höhenschätzung die Innenhöhe in der Instanz eintragen.';
  el('levels').replaceChildren();
- if(kgScale)for(const kg of [5,10,15,20,25,30,35,40,45,50,52]){
-  const row=document.createElement('tr');
-  for(const value of [kg+' kg',heightFor(kg),String(levelFor(kg))]){
-   const cell=document.createElement('td');cell.textContent=value;row.append(cell);
+ if(kgScale){
+  const stride=Math.max(5,Math.ceil(capacity/60)*5);
+  for(let kg=Math.min(stride,capacity);;kg=Math.min(kg+stride,capacity)){
+   const row=document.createElement('tr');
+   for(const value of [fmt(kg)+' kg',heightFor(kg),String(levelFor(kg))]){
+    const cell=document.createElement('td');cell.textContent=value;row.append(cell);
+   }
+   el('levels').append(row);
+   if(kg===capacity)break;
   }
-  el('levels').append(row);
  }
- return legacy||custom;
+ return steps>0&&(kgScale||height>0);
 }
 el('total').oninput=()=>{
  el('heightCm').value='';el('fromHeight').textContent='';
- const kg=el('total').valueAsNumber, height=heightFor(kg);
- el('setting').textContent=!Number.isFinite(kg)?'':kg<0||kg>52?'0 bis 52 kg eingeben':'≈ Stufe '+levelFor(kg)+(height==='–'?' · Höhe unbekannt':' · ca. '+height);
+ const kg=el('total').valueAsNumber;
+ el('setting').textContent=!Number.isFinite(kg)?'':kg<0||kg>capacity?'0 bis '+fmt(capacity)+' kg eingeben':'≈ Stufe '+levelFor(kg)+(height>0?' · ca. '+heightFor(kg):'');
 };
 el('heightCm').oninput=()=>{
  el('total').value='';el('setting').textContent='';
- const cm=el('heightCm').valueAsNumber, kg=cm/cmPerKg;
- if(custom){
-  el('fromHeight').textContent=!Number.isFinite(cm)?'':cm<0||cm>height?'0 bis '+fmt(height)+' cm eingeben':'≈ Stufe '+Math.round(cm*steps/height);
-  return;
- }
- el('fromHeight').textContent=!Number.isFinite(cm)?'':cm<0||cm>59.9?'0 bis 59,9 cm eingeben':'≈ '+fmt(Math.round(kg*10)/10)+' kg · Stufe '+levelFor(kg);
+ const cm=el('heightCm').valueAsNumber;
+ el('fromHeight').textContent=!Number.isFinite(cm)?'':cm<0||cm>height?'0 bis '+fmt(height)+' cm eingeben':'≈ Stufe '+Math.round(cm*steps/height);
 };
 function handleMessage(raw){
  const d=typeof raw==='string'?JSON.parse(raw):raw;

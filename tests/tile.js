@@ -42,7 +42,7 @@ assert.match(JSON.stringify(elements.diagnostics),/1\.03/);
 assert.match(JSON.stringify(elements.annualTotals),/0\.495 kg/);
 assert.equal(elements.rawData.textContent,'{"test":42}');
 assert.match(JSON.stringify(elements.more),/Geringe Reichweite/);
-const sample={...data,Firmware:'2.21',Salt:4.755};
+const sample={...data,Firmware:'2.21',Salt:26.25,Capacity:52.5,Level:50,ScaleHeight:60,ScaleMax:30,Casa22:true};
 assert.equal(e.refill.hidden,true);
 render(sample);
 assert.equal(e.refill.hidden,false);
@@ -50,49 +50,30 @@ e.refill.onclick();
 assert.equal(e.panel.hidden,false);
 assert.equal(e.scale.hidden,false);
 assert.equal(e.booking.hidden,true);
-assert.deepEqual(e.levels.children.map(row=>row.children.map(c=>c.textContent)),
- [[5,3],[10,6],[15,9],[20,11],[25,14],[30,17],[35,20],[40,23],[45,26],[50,29],[52,30]].map(([kg,l],i)=>[kg+' kg',['6 cm','13 cm','19 cm','26 cm','32 cm','38 cm','45 cm','51 cm','58 cm','–','–'][i],String(l)]));
-for(const [kg,l] of [[0,0],[5.25,3],[22,13],[24.755,14],[29.755,17],[52,30]]){
+assert.match(e.scaleTitle.textContent,/Casa 22L · 52.5 kg · Stufen 0–30/);
+assert.deepEqual(e.levels.children.at(-1).children.map(c=>c.textContent),['52.5 kg','60 cm','30']);
+for(const [kg,l,h] of [[0,0,0],[5.25,3,6],[26.25,15,30],[52.5,30,60]]){
  e.total.valueAsNumber=kg;e.total.oninput();
- assert.equal(e.setting.textContent.split(' · ')[0],'≈ Stufe '+l);
+ assert.equal(e.setting.textContent,'≈ Stufe '+l+' · ca. '+h+' cm');
 }
-assert.equal(e.setting.textContent,'≈ Stufe 30 · Höhe unbekannt');
-e.total.valueAsNumber=46.5;e.total.oninput();
-assert.match(e.setting.textContent,/Höhe unbekannt/);
-e.total.valueAsNumber=25;e.total.oninput();
-assert.equal(e.setting.textContent,'≈ Stufe 14 · ca. 32 cm');
-for(const [cm,label] of [[3,'≈ 2.3 kg · Stufe 1'],[32,'≈ 25 kg · Stufe 14'],[35,'≈ 27.3 kg · Stufe 16'],[0,'≈ 0 kg · Stufe 0'],[2,'≈ 1.6 kg · Stufe 1'],[36,'≈ 28.1 kg · Stufe 16'],[59.9,'≈ 46.8 kg · Stufe 27'],[60,'0 bis 59,9 cm eingeben'],[67,'0 bis 59,9 cm eingeben'],[-1,'0 bis 59,9 cm eingeben'],[NaN,'']]){
- e.heightCm.valueAsNumber=cm;e.heightCm.oninput();
- assert.equal(e.fromHeight.textContent,label);
- assert.equal(e.setting.textContent,'');
-}
-for(const kg of [-1,53,NaN]){
+for(const kg of [-1,52.501,NaN]){
  e.total.valueAsNumber=kg;e.total.oninput();
  assert.ok(!e.setting.textContent.includes('Stufe'));
 }
 for(const [h,max,cm,expected] of [[60,30,35,18],[60,30,30,15],[60,30,60,30],[60,30,0,0],[60,20,30,10],[40,16,30,12]]){
- render({...sample,ScaleHeight:h,ScaleMax:max});
- assert.equal(e.kgScale.hidden,max!==30);
- assert.equal(e.levels.children.length,max===30?11:0);
+ render({...data,ScaleHeight:h,ScaleMax:max,Capacity:32});
  e.heightCm.valueAsNumber=cm;e.heightCm.oninput();
  assert.equal(e.fromHeight.textContent,'≈ Stufe '+expected);
  e.heightCm.valueAsNumber=h+1;e.heightCm.oninput();
  assert.equal(e.fromHeight.textContent,'0 bis '+h+' cm eingeben');
 }
-render({...sample,ScaleHeight:60,ScaleMax:30});
-e.total.valueAsNumber=26.25;e.total.oninput();
-assert.equal(e.setting.textContent,'≈ Stufe 15 · ca. 30 cm');
-render({...sample,ScaleHeight:60,ScaleMax:30,Capacity:30});
-assert.equal(e.kgScale.hidden,true);
-for(const config of [{ScaleMax:20},{ScaleHeight:60}]){
- render({...sample,...config});
- assert.equal(e.scale.hidden,true);
-}
-render({...sample,Capacity:30});
+e.total.valueAsNumber=16;e.total.oninput();
+assert.equal(e.setting.textContent,'≈ Stufe 8 · ca. 20 cm');
+render({...data,ScaleMax:20});
+assert.equal(e.heightInput.hidden,true);
+render({...data,ScaleHeight:60});
 assert.equal(e.scale.hidden,true);
 assert.equal(e.panel.hidden,true);
-render({...sample,Firmware:'2.20'});
-assert.equal(e.refill.hidden,true);
 render({...sample,Manage:true,Local:5});
 assert.equal(e.levels.children.length,11);
 assert.equal(e.booking.hidden,false);
