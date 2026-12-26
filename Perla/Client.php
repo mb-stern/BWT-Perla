@@ -198,8 +198,6 @@ final class PerlaClient
                 $id = '2724'.$key.'-677e-44da-8438-233d35c42735';
                 if (isset($handles[$id])) $json[$key]=json_decode($read($id),true,16,JSON_THROW_ON_ERROR);
             }
-            $pct=$json['0402'][1]['remCapacityPct'] ?? null;
-            $out['DevicePercent']=is_numeric($pct) && $pct>=0 && $pct<=100 ? (float)$pct : -1.0;
             $out['Entries']=self::number($json['0602']['entryCount'] ?? null);
             $base='-677e-44da-8438-233d35c42735';
             $get=static fn(int $n)=>json_decode($read('2724060'.$n.$base),true,16,JSON_THROW_ON_ERROR);

@@ -19,7 +19,7 @@ class BWTPerla extends IPSModuleStrict
     ];
     private const FIELDS = [
         'Salt'=>['Float','Salzvorrat Gerät'], 'Level'=>['Float','Füllstand berechnet'],
-        'DevicePercent'=>['Float','Füllstand laut BWT-App'], 'RawSalt'=>['Integer','Salzrohwert'],
+        'RawSalt'=>['Integer','Salzrohwert'],
         'CycleSalt'=>['String','Salzvergleich bei erkannter Regeneration'],
         'SaltChanges'=>['String','Salzverlauf Gerät'],
         'MinSalt'=>['Float','Niedrigster beobachteter Salzvorrat'],
@@ -67,7 +67,6 @@ class BWTPerla extends IPSModuleStrict
         'RSSI'=>['dBm',0,0],
         'Local'=>['kg',3,-1],
         'Annual'=>['kg',3,-1],
-        'DevicePercent'=>['%',1,-1],
         'MinSalt'=>['kg',3,-1], 'LastRise'=>['kg',3,-1],
         'LastDrop'=>['kg',3,-1], 'RawSalt'=>['',0,-1], 'Entries'=>['',0,-1], 'EntryOffset'=>['',0,-1],
         'EntryCycles'=>['',0,-1], 'EntryCut'=>['',0,-1], 'EntryCons'=>['',0,-1],
@@ -126,6 +125,9 @@ class BWTPerla extends IPSModuleStrict
     public function ApplyChanges(): void
     {
         parent::ApplyChanges();
+        if (@IPS_GetObjectIDByIdent('DevicePercent',$this->InstanceID)!==false) {
+            $this->UnregisterVariable('DevicePercent');
+        }
         $pos=0;
         foreach (self::FIELDS as $id=>[$type,$name]) {
             $this->{'RegisterVariable'.$type}($id,$name,self::presentation($id),++$pos);
@@ -145,7 +147,6 @@ class BWTPerla extends IPSModuleStrict
         }
         if ($this->GetValue('SaltChanges')==='') {
             foreach (['RawSalt','Entries','EntryOffset','EntryCycles','EntryCut','EntryCons','HistoryCycles'] as $id) $this->SetValue($id,-1);
-            $this->SetValue('DevicePercent',-1.0);
             $this->SetValue('LastDrop',-1.0);
         }
         $addr = $this->address();
