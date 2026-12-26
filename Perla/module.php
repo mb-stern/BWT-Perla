@@ -51,6 +51,7 @@ class BWTPerla extends IPSModuleStrict
         'DailyMean'=>['Float','Tagesmittel Wasser (bis 30 Tage)'],
         'Regenerating'=>['Boolean','Regeneration in der letzten Viertelstunde erkannt'],
         'CyclesToday'=>['Integer','Regenerationen heute'],
+        'QuarterPower'=>['Boolean','Stromunterbrechung in der letzten Viertelstunde erkannt'],
         'PowerCutsToday'=>['Integer','Stromunterbrechungen heute'],
         'LastRegenAt'=>['Integer','Letzte Regeneration (Zeitpunkt ca.)'],
         'LastCycleSalt'=>['Float','Salzverbrauch letzte Regeneration (geschätzt)'],
@@ -69,8 +70,9 @@ class BWTPerla extends IPSModuleStrict
     ];
 
     private const STANDARD = [
-        'Salt','Level','Days','Alarm','Low','Short','Offline','Updated',
-        'WaterToday','LastRegenAt','WaterSinceCycle'
+        'Salt','Level','Low','Alarm','Annual','LastCycleSalt',
+        'WaterToday','WaterYesterday','LastRegenAt','WaterSinceCycle','Offline','Updated',
+        'RawSalt','Capacity','Dose','Firmware','Radio','DayIndex','QuarterIndex','QuarterWater','Regenerating','QuarterPower'
     ];
 
     private ?array $selection=null;
@@ -107,14 +109,7 @@ class BWTPerla extends IPSModuleStrict
     {
         $stored=json_decode($this->ReadPropertyString('Variables'),true) ?? [];
         $enabled=array_fill_keys(self::STANDARD,true);
-        // Beim ersten Update laufende Aufzeichnungen erhalten.
-        if (!$stored) {
-            $previous=json_decode($this->ReadAttributeString('Selected'),true);
-            if ($previous!==null) return array_intersect_key($previous,$this->fields());
-            foreach (self::FIELDS+self::PI_FIELDS as $id=>$_) {
-                if (@IPS_GetObjectIDByIdent($id,$this->InstanceID)!==false) $enabled[$id]=true;
-            }
-        }
+        // Ohne explizite Auswahl gilt der aktuelle Standard, unabhängig vom Objektbestand.
         foreach ($stored as $row) {
             $id=$row['Ident'] ?? '';
             if (!isset(self::FIELDS[$id]) && !isset(self::PI_FIELDS[$id])) continue;
@@ -338,7 +333,7 @@ class BWTPerla extends IPSModuleStrict
             ['type'=>'NumberSpinner','name'=>'MinDays','caption'=>'Reichweitenwarnung ab (Tage)','minimum'=>0],
             ['type'=>'CheckBox','name'=>'Manage','caption'=>'Lokale Salzverwaltung aktivieren'],
             ['type'=>'ExpansionPanel','caption'=>'Variablen','expanded'=>false,'items'=>[
-                ['type'=>'Label','caption'=>'Abgewählte Variablen bleiben bestehen und erhalten keine neuen Werte.'],
+                ['type'=>'Label','caption'=>'Standardauswahl mit 12 Basiswerten und 10 weiteren Gerätewerten. Abgewählte Werte bleiben in der Kachel verfügbar. Abgewählte Objekte erhalten keine neuen Werte.'],
                 ['type'=>'Button','caption'=>'Standardauswahl','onClick'=>'BWTP_StandardVariables($id);'],
                 ['type'=>'List','name'=>'Variables','rowCount'=>12,'add'=>false,'delete'=>false,
                     'loadValuesFromConfiguration'=>false,'values'=>$this->rowsFor($this->selected()),

@@ -158,6 +158,7 @@ final class PerlaStatistics
         $v['WaterWeek']=$first<=$week && $end>=$today ? $waterWeek : -1;
         $v['DailyMean']=$length>=96 ? round($litres*96/$length,1) : -1.0;
         $v['Regenerating']=$last===true;
+        $v['QuarterPower']=$cut===true;
         $v['CyclesToday']=$first<$today ? $cycles : -1;
         $v['PowerCutsToday']=$first<$today ? $cuts : -1;
         $v['LastRegenAt']=$s['lastTime'] ?? 0;

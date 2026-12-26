@@ -117,6 +117,7 @@ Der Dienst abonniert E1, liest E4 und E3, prüft das Geräteformat und fordert �
 | WaterWeek | Sieben vollständig abgeschlossene Kalendertage bis einschliesslich gestern |
 | DailyMean | Liter je 24 Stunden für das verfügbare Zeitfenster ab 96 Intervallen |
 | QuarterWater, QuarterRegen | Liter und Regenerationsbit im letzten abgeschlossenen Intervall |
+| QuarterPower | Stromunterbrechung in der letzten abgeschlossenen Viertelstunde (Bit 0x0400) |
 | Regenerating | Dasselbe Bit als Boolean für InfoCenter. Bei der Überwachung zusätzlich Offline prüfen |
 | CyclesToday, PowerCutsToday | Heute erkannte Regenerationsmarkierungen und Stromunterbrechungen |
 | LastRegenAt, CycleQuarter | Geschätzter Beginn des markierten Intervalls und Index im Ringspeicher |
@@ -189,13 +190,15 @@ Unter **Instanzkonfiguration → Variablen** die Liste nach Namen filtern, in de
 
 | Neue Instanz | Standardmässig aktiviert |
 |---|---|
-| Raspberry Pi und ESP32 | Salzvorrat, Füllstand, Reichweite in Tagen, Salzalarm, Salzmangel, geringe Reichweite, Kommunikationsstörung, letzter Erfolg, Wasser heute, letzte Regeneration und Wasser seit letzter Regeneration |
+| Raspberry Pi und ESP32 | Salzvorrat, Füllstand, Salzmangel, Salzalarm der Perla, geschätzter Salzverbrauch im laufenden Jahr und bei der letzten Regeneration, Wasser heute und gestern, letzte Regeneration, Wasser seit letzter Regeneration, Kommunikationsstörung und letzter Erfolg |
 
-Neue Instanzen erstellen **11 Variablen**. Nach einem Update bleiben bisher angelegte Variablen zunächst aktiv. **Standardauswahl** setzt die Häkchen im Formular zurück. Vor dem Übernehmen weitere benötigte Werte ergänzen, etwa den fortlaufenden Wasserzähler für das Archiv oder Warnungen für InfoCenter.
+Zu diesen zwölf Basiswerten kommen **zehn weitere Gerätewerte**. Der Status liefert Salzrohwert, Kapazität, Solldosis, Firmware, Tagesindex und Viertelstundenindex. Die Bluetooth-Firmware kommt aus dem JSON der Perla. Die letzte abgeschlossene Viertelstunde liefert die Wassermenge sowie die Kennzeichen für Regeneration und Stromunterbrechung. Der Salzalarm ist bereits in den Basiswerten enthalten. Das Regenerationsbit wird im Standard nur einmal als Ja/Nein-Wert ausgegeben.
+
+Ohne gespeicherte Auswahl sind auch nach einem Update **22 Variablen** aktiv. Eine ausdrücklich gespeicherte Auswahl bleibt erhalten. Die Kachel zeigt weitere Werte unter **Wasser und Regeneration**, **Details und Protokoll** und **Salzverlauf der BWT**. **Standardauswahl** setzt die Häkchen im Formular zurück. Vor dem Übernehmen weitere benötigte Werte ergänzen, etwa den fortlaufenden Wasserzähler für das Archiv oder Warnungen für InfoCenter.
 
 **Abwählen stoppt die Aktualisierung der betreffenden Symcon-Variable.** Bereits angelegte Objekte bleiben mit ihrem letzten Wert im Objektbaum. Beim erneuten Aktivieren verwendet das Modul dieselbe ID, sofern das Objekt noch existiert. Wer den Objektbaum aufräumen möchte, kann abgewählte Variablen nach Prüfung von Verknüpfungen und Archivdaten manuell entfernen. Solange sie abgewählt sind, legt das Modul sie nicht wieder an.
 
-Das Modul liest die Gerätedaten weiterhin vollständig und hält die letzten Werte der abgewählten Ausgaben intern im Instanzattribut `InternalValues`. So funktionieren Kachel, Warnberechnungen und lokale Salzverwaltung unabhängig von der Auswahl. Die Auswahl ändert keine Archiveinstellungen.
+Das Modul liest die Gerätedaten weiterhin vollständig und hält die letzten Werte der abgewählten Ausgaben intern im Instanzattribut `InternalValues`. So funktionieren Kachel, Warnberechnungen und lokale Salzverwaltung unabhängig von der Auswahl. Die Auswahl ändert keine Archiveinstellungen. Für ein Archiv oder eine InfoCenter-Regel muss die zugehörige Variable aktiv bleiben. Das gilt auch für die optionale Reichweitenwarnung (Short).
 
 ## Messwerte und InfoCenter
 

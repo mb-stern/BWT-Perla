@@ -189,4 +189,8 @@ foreach (['2026-03-29'=>16,'2026-10-25'=>24] as $date=>$litres) {
 }
 [$v,$s]=frame([], $noon, [1], [],21000,100,false,1);
 verify($v['NightWater']===-1 && !$v['HighNightWater'] && !$v['FrequentRegen']);
+[$power,$state]=frame([], $noon,[0x0407],available:1);
+verify($power['QuarterPower'] && !$power['Regenerating'] && $power['QuarterWater']===7);
+[$normal,$state]=frame($state,$noon+900,[0x0802],available:2);
+verify(!$normal['QuarterPower'] && $normal['Regenerating'] && $normal['QuarterWater']===2);
 echo "Statistik OK\n";

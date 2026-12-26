@@ -22,7 +22,7 @@ footer{flex-wrap:wrap;margin:12px 0}summary{padding:8px 0}
 .row{border-top:1px solid #8099ab33;padding:.55em 0;overflow-wrap:anywhere}
 .row span:last-child{text-align:right}
 #panel{padding:8px 0}input{width:6em}option{color:CanvasText;background:Canvas}
-#status,#history{overflow-wrap:anywhere}#history{white-space:pre-line}
+#status,#history,#rawData,.row span{overflow-wrap:anywhere}#rawData{white-space:pre-wrap;font:inherit}#history{white-space:pre-line}
 #scale{padding:10px 12px;margin-bottom:12px;border-radius:12px;background:#8099ab18}
 #scale table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;margin:8px 0}
 #scale th,#scale td{padding:5px 2px;text-align:left;border-bottom:1px solid #8099ab33}
@@ -62,7 +62,9 @@ footer{flex-wrap:wrap;margin:12px 0}summary{padding:8px 0}
 <div id="confirm" hidden><p id="question"></p><button id="yes">Lokal buchen</button> <button id="no">Abbrechen</button></div>
 </div>
 </div>
-<details><summary>Details und Protokoll</summary><div id="status"></div><div id="more"></div><div id="history"></div></details>
+<details><summary>Details und Protokoll</summary><div id="status"></div><div id="more"></div><div id="annualTotals"></div><div id="history"></div>
+<details><summary>Bluetooth und Gerätespeicher</summary><div id="diagnostics"></div>
+<details><summary>Bluetooth-JSON</summary><pre id="rawData"></pre></details></details></details>
 <details><summary>Salzverlauf der BWT</summary><p id="saltEvent"></p><small id="comparison"></small><div id="changes"></div></details>
 </main>
 <script>
@@ -114,7 +116,7 @@ function handleMessage(raw){
  el('days').textContent=d.Days>=0?'Noch ca. '+d.Days+' Tage':'Reichweite offen';
  el('fill').style.height=Math.max(0,pct)+'%';
  el('fill').style.setProperty('--tone',d.Low?'#e45a57':pct<40?'#e7ad40':'#15aa9c');
- el('state').textContent=d.Offline?'● Keine Verbindung':d.Alarm?'● Salzalarm':'● '+new Date(d.Updated*1000).toLocaleTimeString('de-CH');
+ el('state').textContent=d.Offline?'● Keine Verbindung':d.Alarm?'● Salzalarm':d.Low?'● Salzmangel':'● '+new Date(d.Updated*1000).toLocaleTimeString('de-CH');
  el('status').textContent=d.Status+' · '+date(d.Updated);
  rows('summary',[['Solldosis je voller Regeneration',val(d.Dose,'kg')],['Verbrauch im Jahr ≈',val(d.Annual,'kg')]]);
  el('pi').hidden=!d.Pi;
@@ -145,7 +147,24 @@ function handleMessage(raw){
   ]);
   el('period').textContent=d.PeriodStatus||'';
  }
- rows('more',[['Gerät',val(d.Salt,'kg')],['Berechnet',val(d.Level,'%')],['Letzte Vorratsabnahme',val(d.LastDrop,'kg')],['Letzte Zunahme',val(d.LastRise,'kg')],['Minimum seit Beobachtung',val(d.MinSalt,'kg')],['Rohwert',val(d.RawSalt,'')],['Firmware',d.Firmware||'–'],['Bluetooth',d.RSSI?d.RSSI+' dBm':'–']]);
+ const flag=b=>b==null?'–':b?'Ja':'Nein';
+ rows('more',[
+  ['Salzmangel',flag(d.Low)],['Salzalarm der Perla',flag(d.Alarm)],
+  ['Geringe Reichweite',flag(d.Short)],['Letzter Erfolg',date(d.Updated)],
+  ...(local?[['Lokaler Vorrat',val(d.Local,'kg')]]:[]),
+  ['Gerät',val(d.Salt,'kg')],['Berechnet',val(d.Level,'%')],['Letzte Vorratsabnahme',val(d.LastDrop,'kg')],['Letzte Zunahme',val(d.LastRise,'kg')],['Minimum seit Beobachtung',val(d.MinSalt,'kg')],['Rohwert',val(d.RawSalt,'')]]);
+ rows('annualTotals',Object.entries(JSON.parse(d.Years||'{}')).reverse().map(([year,kg])=>['Salzverbrauch '+year+' ≈',val(kg,'kg')]));
+ rows('diagnostics',[
+  ['Firmware',d.Firmware||'–'],['Bluetooth-Firmware',d.Radio||'–'],['Bluetooth-Signal',d.RSSI?d.RSSI+' dBm':'–'],
+  ['Tagesindex',val(d.DayIndex,'')],['Viertelstundenindex',val(d.QuarterIndex,'')],
+  ['Viertelstunden im Speicherfenster',val(d.SampleCount,'')],
+  ['Schreibzeit in der Viertelstunde ≈',val(d.QuarterPhase,'min')],['Tageswechsel ≈',d.DayRollover||'–'],
+  ['Letzte Regeneration · Speicherindex',val(d.CycleQuarter,'')],
+  ['Regeneration letzte Viertelstunde',d.QuarterRegen>=0?flag(d.Regenerating):'–'],
+  ['Stromunterbrechung letzte Viertelstunde',d.QuarterRegen>=0?flag(d.QuarterPower):'–'],
+  ['Regenerationsbit',val(d.QuarterRegen,'')]
+ ]);
+ el('rawData').textContent=d.Details||'–';
  el('saltEvent').textContent=d.SaltEvent||'';
  el('comparison').textContent=d.CycleSalt||'';
  rows('changes',JSON.parse(d.SaltChanges||'[]').reverse().map(r=>[
