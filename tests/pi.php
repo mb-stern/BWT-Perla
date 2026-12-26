@@ -29,7 +29,7 @@ try {PerlaPi::parse('other',[],$sample,time());verify(false);} catch(RuntimeExce
 
 class TestPiModule extends BWTPerla {
     public bool $pi=true;
-    public function ReadPropertyInteger($id){return match($id){'Transport'=>(int)$this->pi,'MinPercent'=>20,default=>0};}
+    public function ReadPropertyInteger($id){return match($id){'Receiver'=>$this->pi ? 1 : 2,'MinPercent'=>20,default=>0};}
     public function ReadPropertyString($id){
         return ['Address'=>'aa:bb:cc:dd:ee:ff','PiHost'=>'127.0.0.1','PiToken'=>str_repeat('a',64)][$id] ?? '';
     }
@@ -40,12 +40,10 @@ foreach ([true,false] as $pi) {
     $instance->pi=$pi;
     $form=json_decode($instance->GetConfigurationForm(),true,32,JSON_THROW_ON_ERROR);
     $controls=array_column($form['elements'],null,'name');
-    verify($controls['PiScan']['visible']===$pi && $controls['Discover']['visible']!==$pi);
-    verify(!isset($controls['PiHelp']) && $controls['Transport']['width']==='260px');
-    verify($controls['Transport']['options'][1]===['caption'=>'Raspberry Pi','value'=>1]);
-    verify(!isset($controls['ShellyHelp']) && !isset($controls['ShellyInfo']));
-    verify(!$controls['ShellyAdvanced']['expanded'] && $controls['ShellyAdvanced']['visible']!==$pi);
-    verify($controls['ShellyAdvanced']['items'][0]['name']==='Host');
+    verify(isset($controls['PiScan']) && !isset($controls['Discover']) && !isset($controls['Shelly']));
+    verify($controls['Receiver']['width']==='260px');
+    verify(array_column($controls['Receiver']['options'],'value')===[1,2]);
+    verify($controls['Receiver']['options'][1]['caption']==='ESP32 (ESPHome)');
     verify($controls['PiToken']['type']==='PasswordTextBox');
 }
 if (in_array('--mock-http',$argv,true)) {
@@ -74,6 +72,14 @@ if (in_array('--mock-http',$argv,true)) {
     verify(!$silent->vars && !$silent->views && !$current['Offline']);
     verify($current['Salt']===5.25 && $current['SampleCount']===2880 && $current['WaterMeter']===37);
     verify($current['Updated']>0 && $current['Low']===true);
+    $esp=new TestPiModule();
+    $esp->pi=false;
+    $esp->attr=$instance->attr;
+    $proxy=new PerlaPi('127.0.0.1',str_repeat('a',64),true);
+    verify(isset($proxy->scan()[$mac]));
+    $esp->Refresh();
+    verify(!$esp->vars['Offline'] && str_starts_with($esp->vars['Status'],'ESP32'));
+    verify($esp->vars['SampleCount']===2880 && $esp->vars['WaterMeter']===37);
     echo "HTTP OK\n";
 }
 echo "Pi OK\n";

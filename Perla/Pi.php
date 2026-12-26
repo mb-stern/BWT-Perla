@@ -5,27 +5,28 @@ require_once __DIR__.'/Statistics.php';
 
 final class PerlaPi
 {
-    public function __construct(private string $host, private string $token)
+    public function __construct(private string $host, private string $token, private bool $esp=false)
     {
         $this->host=trim($host);
         $this->token=trim($token);
         if (!preg_match('/^[a-z0-9][a-z0-9.-]*$/iD',$this->host)) {
-            throw new InvalidArgumentException('Pi-Hostname oder IPv4 ohne Port angeben');
+            throw new InvalidArgumentException('Dienst-Hostname oder IPv4 ohne Port angeben');
         }
-        if (!preg_match('/^[0-9a-f]{64}$/D',$this->token)) throw new InvalidArgumentException('Pi-Zugangsschlüssel prüfen');
+        if (!preg_match('/^[0-9a-f]{64}$/D',$this->token)) throw new InvalidArgumentException('Dienstschlüssel prüfen');
     }
 
     private function request(string $action,array $body): array
     {
+        if ($this->esp) $action='esp32/'.$action;
         $ctx=stream_context_create(['http'=>[
             'method'=>'POST','header'=>"Content-Type: application/json\r\nAuthorization: Bearer $this->token\r\nConnection: close",
             'content'=>json_encode((object)$body,JSON_THROW_ON_ERROR),'timeout'=>29,'follow_location'=>0,'ignore_errors'=>true
         ]]);
         $raw=@file_get_contents("http://$this->host:8765/v1/$action",false,$ctx,0,65536);
-        if ($raw===false) throw new RuntimeException('Pi-Dienst nicht erreichbar · Host und Port 8765 prüfen');
+        if ($raw===false) throw new RuntimeException('BWT-Dienst nicht erreichbar · Host und Port 8765 prüfen');
         $data=json_decode($raw,true,16,JSON_THROW_ON_ERROR);
         if (!is_array($data) || !preg_match('~^HTTP/\S+ 200 ~',$http_response_header[0] ?? '')) {
-            throw new RuntimeException('Pi · '.($data['error'] ?? 'Ungültige Antwort'));
+            throw new RuntimeException('BWT-Dienst · '.($data['error'] ?? 'Ungültige Antwort'));
         }
         return $data;
     }
@@ -33,7 +34,7 @@ final class PerlaPi
     public function scan(): array
     {
         $devices=$this->request('scan',[])['devices'] ?? [];
-        if (!$devices) throw new RuntimeException('Keine Perla in Bluetooth-Reichweite des Pi');
+        if (!$devices) throw new RuntimeException('Keine Perla in Bluetooth-Reichweite des Empfängers');
         return $devices;
     }
 
@@ -49,7 +50,7 @@ final class PerlaPi
     public static function parse(string $address,array $old,array $reply,int $now): array
     {
         if (($reply['address'] ?? '')!==$address ||
-            !preg_match('/^[a-f0-9]{40}$/D',$reply['status'] ?? '')) throw new RuntimeException('Pi · Gerät oder E3-Status ungültig');
+            !preg_match('/^[a-f0-9]{40}$/D',$reply['status'] ?? '')) throw new RuntimeException('BWT-Dienst · Gerät oder E3-Status ungültig');
         $v=PerlaClient::decode(hex2bin($reply['status']));
         $head=$v['QuarterIndex'];
         $start=$reply['start'] ?? null;
@@ -58,7 +59,7 @@ final class PerlaPi
         if (!is_int($start) || $start<0 || $start>=2880 || $head>=2880 || !is_bool($reset) ||
             !is_array($words) || !array_is_list($words) || count($words)>96 ||
             ($start+count($words))%2880!==$head || (!$reset && ($old['head'] ?? null)!==$start)) {
-            throw new RuntimeException('Pi · Viertelstunden nicht lückenlos');
+            throw new RuntimeException('BWT-Dienst · Viertelstunden nicht lückenlos');
         }
         $state=$reset ? ['count'=>0,'litres'=>0,'sinceCycle'=>-1,'lastStart'=>-1,'flag'=>null] : $old;
         if ($reset && isset($old['head'])) {
@@ -68,7 +69,7 @@ final class PerlaPi
         $priorCount=$state['count'];
         $previousFlag=$state['flag'];
         foreach ($words as $i=>$word) {
-            if (!is_int($word) || $word<0 || $word>32767) throw new RuntimeException('Pi · Ungültige Viertelstunde');
+            if (!is_int($word) || $word<0 || $word>32767) throw new RuntimeException('BWT-Dienst · Ungültige Viertelstunde');
             $flag=(bool)($word & 0x0800);
             if ($flag && $state['flag']===false) {
                 ++$state['count'];

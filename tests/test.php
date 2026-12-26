@@ -75,7 +75,7 @@ $old->vars=$low;
 $old->attr['Ledger']=json_encode($legacy);
 foreach ([1,2] as $pass) {
     $method->invoke($old,$low);
-    verify(str_starts_with($old->vars['CycleSalt'],'Kein Hinweis'));
+    verify(str_starts_with($old->vars['CycleSalt'],'Noch kein E1-Vergleich'));
     verify($old->vars['Annual']===0.0 && $old->vars['Days']===-1 && $old->vars['LastDrop']===-1.0);
     verify($old->vars['Local']===38.305 && $old->vars['Salt']===5.25);
     verify(json_decode($old->vars['SaltChanges'],true)[0]['correction']===true);
@@ -90,17 +90,7 @@ $method->invoke($m,$low);
 verify($m->vars['Annual']===1.98 && $m->vars['Local']===18.02);
 $method->invoke($m,array_replace($low,['Salt'=>3.27,'RawSalt'=>13080]));
 verify($m->vars['Annual']===3.96 && abs($m->vars['Local']-16.04)<0.0001);
-verify(str_starts_with($m->vars['CycleSalt'],'Mögliche Regeneration'));
-foreach ([[0,15,false],[1980,900,true],[7920,900,true],[1980,3600,false],[100,900,false]] as [$delta,$gap,$expected]) {
-    $sample=new BWTPerla();
-    $sample->vars=$low;
-    $method->invoke($sample,$low);
-    $a=json_decode($sample->attr['Ledger'],true);
-    $a['sample']=time()-$gap;
-    $sample->attr['Ledger']=json_encode($a);
-    $method->invoke($sample,array_replace($low,['RawSalt'=>21000-$delta,'Salt'=>(21000-$delta)/4000]));
-    verify(str_starts_with($sample->vars['CycleSalt'],'Mögliche Regeneration')===$expected);
-}
+verify($m->vars['CycleSalt']==='Noch kein E1-Vergleich');
 verify(!str_contains(file_get_contents(dirname(__DIR__).'/Perla/Client.php'),'BLE.Client.Write'));
 verify(!str_contains(file_get_contents(dirname(__DIR__).'/Perla/module.php'),'UnregisterVariable'));
 echo "OK\n";

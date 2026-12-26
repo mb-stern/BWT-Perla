@@ -80,7 +80,7 @@ async def setup():
     if not MAC.fullmatch(tag) or tag not in found:
         raise SystemExit("Adresse fehlt oder wurde nicht empfangen.")
     host = input("MQTT-Server: ").strip()
-    port = int(input("MQTT-Port [1883]: ").strip() or "1883")
+    port = int(input("MQTT-Port [1894]: ").strip() or "1894")
     if not host or not 1 <= port <= 65535:
         raise SystemExit("MQTT-Ziel ungültig.")
     user = input("MQTT-Benutzer (leer ohne Anmeldung): ").strip()
@@ -132,7 +132,7 @@ async def run(config):
                     monitor.sent = now
     finally:
         if client.is_connected():
-            client.publish(TOPIC + "gueltig", "0", qos=1).wait_for_publish(3)
+            await asyncio.to_thread(client.publish(TOPIC + "gueltig", "0", qos=1).wait_for_publish, 3)
         client.disconnect()
         client.loop_stop()
 

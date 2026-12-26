@@ -160,11 +160,14 @@ class Bridge(unittest.TestCase):
             worker.start()
             try:
                 with self.assertRaises(error.HTTPError) as e:
-                    request.urlopen("http://127.0.0.1:8765/v1/read", data=b"{}", timeout=4)
+                    request.urlopen("http://127.0.0.1:8765/v1/read", data=b"", timeout=4)
                 self.assertEqual(e.exception.code, 401)
                 e.exception.close()
-                subprocess.run([os.environ["PHP_BIN"], str(Path(__file__).with_name("pi.php")), "--mock-http"],
-                               check=True, timeout=15)
+                with patch.object(perla, "proxy_radio", new=AsyncMock(side_effect=perla.radio)) as proxy:
+                    subprocess.run([os.environ["PHP_BIN"], str(Path(__file__).with_name("pi.php")), "--mock-http"],
+                                   check=True, timeout=15)
+                    self.assertEqual(proxy.await_count, 2)
+                    self.assertEqual(proxy.await_args.args, (ADDRESS, 770, 2880))
                 self.assertEqual(Client.calls.count("02f20512001400"), 1)
                 self.assertEqual(sum(bytes.fromhex(cmd)[3] + 256*bytes.fromhex(cmd)[4] for cmd in Client.calls), 5760)
             finally:

@@ -2,7 +2,7 @@
 
 **Version 1.0 · Inbetriebnahme** · [MIT-Lizenz](LICENSE)
 
-Das Modul liest eine BWT AQA Perla per Bluetooth über einen Shelly oder einen Raspberry Pi im Heimnetz. Bestehende Instanzen verwenden weiterhin den Shelly. Symcon spricht den Shelly direkt über HTTP und WebSocket an. Die Perla braucht weder WLAN noch einen Cloud-Zugang. Auf dem Shelly läuft dafür kein zusätzliches Skript.
+Das Modul liest die BWT AQA Perla lokal über einen Raspberry Pi oder einen ESP32 mit ESPHome aus. Beide nutzen den BWT-Dienst auf einem Linux-Rechner. Die Anlage benötigt weder WLAN noch eine Cloud. Der optionale [Ruuvi-Dienst](dietpi/Ruuvi.md) läuft unabhängig davon und verwendet einen separaten MQTT-Server.
 
 [![Mit PayPal unterstützen](https://img.shields.io/badge/PayPal-Spenden-0070BA?logo=paypal&logoColor=white)](https://paypal.me/mbstern)
 
@@ -10,15 +10,15 @@ Das Modul liest eine BWT AQA Perla per Bluetooth über einen Shelly oder einen R
 
 Getestet wurde eine **BWT AQA Perla** mit Bluetooth-Namen **BWT Casa 22L**, Gerätename **PERLA BLUE** und Firmware **2.21**. Ein Treffer bei der Suche allein bestätigt noch keine Protokollkompatibilität. Für andere Geräte und Firmwarestände ist der Funktionsumfang offen.
 
-| Gerät in Bluetooth-Reichweite | Einrichtung in Symcon | Funktionen und Grenzen |
+| Bluetooth-Empfänger | Einrichtung | Grenzen |
 |---|---|---|
-| Raspberry Pi 3 B+ mit DietPi | [Dienst installieren](#einrichten), **Raspberry Pi** wählen, Host und Schlüssel eintragen | Status, Salzwerte und E1-Viertelstunden mit Wasserstatistik, Regenerationsauswertung und Prognosen. Die Formatprüfung für E2 ist unten beschrieben. |
-| Anderer Pi oder Linux-Rechner mit BLE | Gleicher Dienst und dieselbe Auswahl, sofern Linux, BlueZ, Python und systemd passen | Andere Systeme sind ungetestet. Der Installer setzt eine Debian-kompatible Umgebung voraus. |
-| Shelly mit BLE.Client, getestet mit Pro 1PM | **Shelly** wählen und [Geräte suchen](#installation-und-erster-abruf-mit-shelly). Kein Skript erforderlich. | Status, Salzwerte und lokale Salzverwaltung. Der Shelly-Zugriff im Modul liest keine E1-Viertelstunden. Wasserprognosen und die beiden neuen Warnungen entfallen. |
-| ESP32 mit BLE | Kein direkter Anschluss über einen normalen [ESPHome Bluetooth Proxy](https://esphome.io/components/bluetooth_proxy/) | Eine eigene Firmware müsste die HTTP-Schnittstelle und die GATT-Abfragen des Pi-Dienstes nachbilden. Eine solche Firmware gehört bisher nicht zum Projekt. |
-| WEMOS D1 mini mit ESP8266 | Kein eingebautes Bluetooth | Als alleinige BLE-Verbindung ungeeignet. |
+| Raspberry Pi mit Bluetooth LE | [BWT-Dienst installieren](#einrichten) und Raspberry Pi wählen | An einem Pi 3 B+ mit DietPi und einer Casa 22L getestet. Der Pi muss in Funkreichweite sein. |
+| ESP32 mit ESPHome | [Aktiven Proxy konfigurieren](#esp32-mit-esphome) und ESP32 wählen | Der ESP32 muss die BWT erreichen. Der BWT-Dienst benötigt Netzwerkzugriff auf den Proxy. |
+| WEMOS D1 mini ESP8266 | Kein integriertes BLE | Als Bluetooth-Empfänger ungeeignet. |
 
-Entscheidend für die Auswahl **Raspberry Pi** ist der Dienst. Symcon sendet HTTP-POST mit Bearer-Schlüssel an `/v1/scan` und `/v1/read` auf Port 8765. Ein kompatibler Ersatz müsste die JSON-Antworten einschliesslich Ringindex, neuen Intervallen und Rückblick wie in [perla.py](dietpi/perla.py) liefern. Die IP-Adresse eines Bluetooth-Proxys allein genügt dafür nicht.
+Beide unterstützten Wege bieten dieselben Berechnungen. Die frühere Shelly-Anbindung entfällt. Für eine frühere Shelly-Instanz den BWT-Dienst einrichten und die Verbindung neu auswählen. Bestehende Pi-Installationen mit vollständigem Zeitfenster benötigen für den lokalen Adapter kein Dienstupdate.
+
+In IP-Symcon ab 8.1 die Bibliothek über `https://github.com/mb-stern/BWT-Perla.git` hinzufügen, Branch `development` auswählen und pro Anlage eine Instanz **BWT Perla** anlegen.
 
 ## Raspberry Pi mit DietPi
 
@@ -52,13 +52,55 @@ cd /opt/bwt-perla/source && sh install.sh
 Der Installer kopiert den Dienst nach `/opt/bwt-perla/bridge.py`, erzeugt einmalig einen Schlüssel in `/etc/bwt-perla.env` und startet `bwt-perla.service` mit Autostart unter dem eigenen Systemkonto `bwt-perla-ble` ohne Login in der Gruppe bluetooth. Danach wird eine Bluetooth-Suche über die lokale HTTP-Schnittstelle getestet. Der Schlüssel bleibt bei Updates erhalten. Den Schlüssel bei Bedarf mit `cut -d= -f2 /etc/bwt-perla.env` als root privat anzeigen. **Nicht in Screenshots, Chats oder Logs weitergeben.** Der Zugriff erfolgt über unverschlüsseltes HTTP mit Bearer-Schlüssel. Nur im vertrauenswürdigen lokalen Netz verwenden und TCP 8765 nur für den Symcon-Server freigeben. Keine Portweiterleitung ins Internet einrichten.
 
 1. In der bestehenden Instanz unter **Bluetooth-Verbindung** den **Raspberry Pi** auswählen. Die gespeicherte Bluetooth-Adresse und der Salzverlauf bleiben bei derselben Anlage erhalten.
-2. **Pi-Hostname oder IPv4** ohne Protokoll oder Port und den **Pi-Zugangsschlüssel** eintragen.
-3. Bei einer neuen Anlage **AQA über Pi suchen** drücken. Ein einzelner Treffer wird vorausgewählt. Bei mehreren Anlagen die passende Adresse auswählen. Eine laufende Bluetooth-Verbindung der BWT-App vorher trennen.
-4. **Übernehmen** und **Jetzt aktualisieren**. Bei 15 Minuten Intervall erfolgt die Abfrage automatisch. Der Betrieb über Shelly bleibt wählbar. Beim Wechsel zurück bleiben die Pi-Variablen erhalten. Der Wasserzähler bleibt stehen und die weiteren Pi-Werte werden zurückgesetzt.
+2. **BWT-Dienst · Hostname oder IPv4** ohne Protokoll oder Port und den **Zugangsschlüssel des BWT-Dienstes** eintragen.
+3. Bei einer neuen Anlage **AQA suchen** drücken. Ein einzelner Treffer wird vorausgewählt. Bei mehreren Anlagen die passende Adresse auswählen. Eine laufende Bluetooth-Verbindung der BWT-App vorher trennen.
+4. **Übernehmen** und **Jetzt aktualisieren**. Standardintervall 15 Minuten. Bei 0 erfolgt die Abfrage manuell.
 
-### Auswertung über Raspberry Pi
+## ESP32 mit ESPHome
 
-**Wenn der Status „Pi-Dienst aktualisieren“ meldet**, den Installationsblock oben erneut ausführen. Zeigt der Dienst bereits das vollständige Zeitfenster an, genügt für die neuen Prognosen ein Modulupdate. Die vorhandene Instanz, Bluetooth-Adresse und der Zugangsschlüssel bleiben nutzbar. Ein älterer Dienst liefert nur ein verkürztes Zeitfenster. In diesem Fall erscheint „Pi-Dienst aktualisieren“ in der Instanz. Die Shelly-Verbindung benötigt kein Update auf dem Shelly.
+Der ESP32 ersetzt den lokalen Bluetooth-Adapter für die BWT. Der BWT-Dienst bleibt als Vermittler zwischen Symcon und dem ESP32 erforderlich. Ein Linux-Rechner mit Python 3.11 oder neuer, systemd und Netzwerkzugriff reicht dafür aus. Pro Dienst lässt sich ein Proxy konfigurieren. Für eine zweite Anlage eine weitere Symcon-Instanz mit eigener Bluetooth-Adresse anlegen.
+
+1. Auf einem BLE-fähigen ESP32 den [ESPHome Bluetooth Proxy](https://esphome.io/components/bluetooth_proxy/) einrichten. Die Vorgehensweise orientiert sich am [Referenzprojekt](https://github.com/Micka41/bwt-aqa-perla-ble#esphome-bluetooth-proxy). Beispiel als Ergänzung zur passenden Board- und WLAN-Konfiguration, vorhandene Abschnitte zusammenführen.
+
+```yaml
+api:
+  encryption:
+    key: !secret api_encryption_key
+  reboot_timeout: 0s
+esp32_ble_tracker:
+bluetooth_proxy:
+  active: true
+```
+
+2. Den [ESPHome-API-Schlüssel](https://esphome.io/components/api/) auf dem Dienstrechner als root in einer geschützten Datei eintragen. Den tatsächlichen Schlüssel weder in Symcon noch im Repository hinterlegen. Der Dienst verbindet sich für die Dauer der Abfrage über TCP 6053. Einen freien aktiven BLE-Verbindungsplatz vorsehen. Parallele Nutzung desselben Proxys mit Home Assistant ist ungetestet.
+
+```sh
+umask 077
+touch /etc/bwt-esp32.env
+chmod 600 /etc/bwt-esp32.env
+nano /etc/bwt-esp32.env
+```
+
+Beispiel für den Dateiinhalt mit Platzhaltern
+
+```ini
+BWT_ESP_HOST=mein-proxy.local
+BWT_ESP_KEY=BASE64_SCHLUESSEL_AUS_ESPHOME
+```
+
+3. Die Python-Umgebung und beide Dateien wie unter [Einrichten](#einrichten) vorbereiten. Für den Proxy den folgenden Installationsaufruf verwenden. Er installiert zusätzlich `aioesphomeapi` und testet die Suche über den ESP32. Die beiden Dateien müssen aus derselben aktuellen Version stammen.
+
+```sh
+cd /opt/bwt-perla/source && sh install.sh esp32
+```
+
+4. In Symcon **ESP32 (ESPHome)** wählen. Bei **BWT-Dienst** den Host des Linux-Rechners und den bisherigen Dienstschlüssel verwenden. Die ESP32-Adresse gehört ausschliesslich in die Datei auf dem Dienstrechner. **AQA suchen**, bei mehreren Treffern die Anlage auswählen und übernehmen. Beim Wechsel derselben Anlage bleiben Zähler und Viertelstunden erhalten.
+
+Die getrennten Pfade `/v1/esp32/scan` und `/v1/esp32/read` verhindern, dass ein älterer Dienst unbemerkt den lokalen Adapter nutzt. Bei fehlender Proxy-Konfiguration gibt es keinen automatischen Wechsel. Der ESP32-Zugriff wurde mit der Python-API und simulierten GATT-Antworten getestet. Der Test an einem realen ESP32 steht aus.
+
+### Auswertung für beide Empfänger
+
+**Wenn der Status „BWT-Dienst aktualisieren“ meldet**, den Installationsblock oben erneut ausführen. Zeigt der Dienst bereits das vollständige Zeitfenster an, genügt für die neuen Prognosen ein Modulupdate. Die vorhandene Instanz, Bluetooth-Adresse und der Zugangsschlüssel bleiben nutzbar. Ein älterer Dienst liefert nur ein verkürztes Zeitfenster. In diesem Fall erscheint „BWT-Dienst aktualisieren“ in der Instanz.
 
 Der Dienst abonniert E1, liest E4 und E3, prüft das Geräteformat und fordert über E2 mit READ_BUFFER abgeschlossene Viertelstunden an. Er liest zusätzlich die verfügbaren JSON-Merkmale 0201, 0401 und 0402. Der JSON-Lesezeiger bleibt unverändert. Die Verbindung wird nach jedem Abruf getrennt. Eine HTTP-Funktion für Einstellungen oder den Start einer Regeneration gibt es nicht.
 
@@ -123,38 +165,11 @@ systemctl status bwt-perla --no-pager
 journalctl -u bwt-perla -n 30 --no-pager
 ```
 
-Bei Zugriffsfehlern Bluetooth-Status und die Leserechte der Python-Umgebung für den Dienst prüfen. Bei HTTP 401 den Schlüssel kontrollieren. Mit `systemctl disable --now bwt-perla` lässt sich der Dienst abschalten. Vorher auf Shelly umschalten. Das Installationsskript ändert weder Zigbee2MQTT noch die Bluetooth-Konfiguration.
-
-## Was muss auf den Shelly?
-
-Kein Skript und kein zusätzliches Paket. Benötigt wird eine Firmware mit dem GATT-Client BLE.Client. Die Gerätesuche prüft die verfügbaren Methoden automatisch. Bestehende Skripte können aktiv bleiben. Der Abschnitt [Diagnose](#diagnose) enthält einen optionalen Test für die Symcon-Konsole.
-
-## Mehrere Shellys oder Anlagen
-
-Pro AQA eine eigene Symcon-Instanz anlegen. Bei mehreren passenden Shellys zuerst den gewünschten auswählen. Nur dieser Shelly scannt nach AQA-Geräten. Die Liste zeigt Bluetooth-Name, Signalstärke in dBm und Adresse. Je näher der Wert an null liegt, desto stärker war das empfangene Signal. Bei gleichen Namen anhand der Adresse unterscheiden.
-
-Zwei Anlagen können denselben Shelly verwenden. Automatische Abrufe über dieselbe Shelly-Auswahl werden bei Überschneidungen um 20 bis 30 Sekunden versetzt. Pro Instanz bleibt eine feste Zuordnung gespeichert. Es gibt keine automatische Umschaltung auf einen anderen Shelly.
-
-## Voraussetzungen und Teststand für Shelly
-
-- IP-Symcon ab 8.1 mit HTML-SDK. Der Symcon-Server muss den Shelly auf Port 80 erreichen und dessen Namen auflösen können. Alternativ eine IPv4-Adresse angeben.
-- Shelly mit BLE-GATT-Client in Bluetooth-Reichweite. Getestet mit einem Pro 1PM unter 2.3.0-beta1 und einer AQA Perla mit Firmware 2.21. Bluetooth allein garantiert keine GATT-Unterstützung.
-- Derzeit nur lokales HTTP ohne Authentifizierung in einem vertrauenswürdigen Netz. Bei HTTP 401 den Zugriffsschutz beibehalten. Die aktuelle Version unterstützt diesen Anschluss noch nicht.
-- Der PHP-Abruf einschließlich Scan, Verbindungsaufbau, GATT-Erkennung, Messwerten und Trennung wurde an echter Hardware geprüft. Der erste automatische Abruf in Symcon 10.0 war erfolgreich.
-
-## Installation und erster Abruf mit Shelly
-
-1. In der Symcon-Modulverwaltung die Git-Adresse `https://github.com/mb-stern/BWT-Perla.git` hinzufügen. Für die laufende Entwicklung den Branch `development` auswählen.
-2. Im Objektbaum eine Instanz **BWT Perla** anlegen. Pro Anlage eine Instanz verwenden.
-3. **Geräte suchen** anklicken. Symcon prüft die ermittelten Shelly-Hosts parallel per cURL, bei kurzen Shelly-Namen auch mit der Endung `.local`. Bei einem erreichbaren Shelly mit allen sechs GATT-Methoden startet die Bluetooth-Suche sofort. Bei mehreren Treffern den passenden Shelly wählen. Ein Eintrag unter **Manuelle Shelly-Adresse** hat Vorrang. Für die automatische Suche das Feld leeren und erneut **Geräte suchen** drücken. Der Abschnitt bleibt beim Öffnen der Instanz eingeklappt.
-4. Ein eindeutiger AQA-Treffer erscheint direkt mit Namen und Signalstärke. Nur bei mehreren Treffern muss ein Gerät aus der Liste ausgewählt werden. Beim erneuten Suchen die vorgeschlagene Zuordnung vor dem Speichern prüfen.
-5. Ein Scan dauert etwa 3,5 Sekunden. Bei einem leeren Scan oder einer vorübergehenden Störung versucht das Modul es bis zu zweimal erneut. Die Einzelversuche stehen im Debug der Instanz. Bei mehreren Geräten wird nach Signalstärke sortiert. Die endgültige Protokollprüfung folgt beim ersten Abruf.
-6. **Übernehmen**. Der erste automatische Abruf startet nach etwa fünf Sekunden. Danach gilt das Intervall in Minuten (Standard 15, 0 deaktiviert automatische Abrufe und Wiederholungen). **Jetzt aktualisieren** funktioniert auch im manuellen Modus.
-7. Die Instanz in der Kachelvisualisierung anzeigen. Die Kachel nutzt die Farben und Schriftgrößen der Visualisierung. Details und Nachfüllprotokoll lassen sich ausklappen.
+Bei Zugriffsfehlern Bluetooth-Status und die Leserechte der Python-Umgebung für den Dienst prüfen. Bei HTTP 401 den Schlüssel kontrollieren. Mit `systemctl disable --now bwt-perla` lässt sich der Dienst abschalten. Das Installationsskript ändert weder Zigbee2MQTT noch die Bluetooth-Konfiguration.
 
 ## Update und Archiv
 
-Die früheren Variablen aus dem Tagesspeicher werden nicht mehr aktualisiert. Die neuen Pi-Werte basieren auf Viertelstunden und haben eigene Identifikatoren.
+Die früheren Variablen aus dem Tagesspeicher werden nicht mehr aktualisiert. Die neuen Wasserwerte basieren auf Viertelstunden und haben eigene Identifikatoren.
 
 Bestehende Variablen bleiben im Objektbaum und können veraltete Werte zeigen. Nicht mehr benötigte Variablen wie „Füllstand laut BWT-App“ bei Bedarf nach dem Update manuell entfernen. Vorher Verknüpfungen und Archivdaten prüfen. Das Modul löscht keine Variablen und ändert keine Archivdaten oder Aufzeichnungseinstellungen.
 
@@ -162,14 +177,13 @@ Für künftige Zeitreihen die Aufzeichnung der gewünschten aktuellen Variablen 
 
 ## Variablen auswählen
 
-Unter **Instanzkonfiguration → Variablen** lässt sich die Liste nach Namen und Verbindung filtern. In der Spalte **Aktiv** die gewünschten Werte auswählen und **Übernehmen** drücken. „Beide“ gilt für Shelly und Raspberry Pi. „Nur Pi“ wird beim Shelly übersprungen. Beim Wechsel bleibt die Auswahl gespeichert.
+Unter **Instanzkonfiguration → Variablen** die Liste nach Namen filtern, in der Spalte **Aktiv** die gewünschten Werte auswählen und **Übernehmen** drücken. Die Auswahl gilt für beide Empfänger.
 
 | Neue Instanz | Standardmässig aktiviert |
 |---|---|
-| Beide Verbindungen | Salzvorrat, Füllstand, Reichweite in Tagen, Salzalarm, Salzmangel, geringe Reichweite, Kommunikationsstörung und letzter Erfolg |
-| Zusätzlich beim Raspberry Pi | Wasser heute, letzte und nächste Regeneration sowie verbleibende Weichwassermenge |
+| Raspberry Pi und ESP32 | Salzvorrat, Füllstand, Reichweite in Tagen, Salzalarm, Salzmangel, geringe Reichweite, Kommunikationsstörung, letzter Erfolg, Wasser heute, letzte und nächste Regeneration sowie verbleibende Weichwassermenge |
 
-Neue Instanzen erstellen damit **8 Variablen beim Shelly und 12 beim Pi**. Nach einem Update bleiben bisher angelegte Variablen zunächst aktiv. **Standardauswahl** setzt die Häkchen im Formular zurück. Vor dem Übernehmen weitere benötigte Werte ergänzen, etwa den fortlaufenden Wasserzähler für das Archiv oder Warnungen für InfoCenter.
+Neue Instanzen erstellen **12 Variablen**. Nach einem Update bleiben bisher angelegte Variablen zunächst aktiv. **Standardauswahl** setzt die Häkchen im Formular zurück. Vor dem Übernehmen weitere benötigte Werte ergänzen, etwa den fortlaufenden Wasserzähler für das Archiv oder Warnungen für InfoCenter.
 
 **Abwählen stoppt die Aktualisierung der betreffenden Symcon-Variable.** Bereits angelegte Objekte bleiben mit ihrem letzten Wert im Objektbaum. Beim erneuten Aktivieren verwendet das Modul dieselbe ID, sofern das Objekt noch existiert. Wer den Objektbaum aufräumen möchte, kann abgewählte Variablen nach Prüfung von Verknüpfungen und Archivdaten manuell entfernen. Solange sie abgewählt sind, legt das Modul sie nicht wieder an.
 
@@ -188,11 +202,11 @@ Die folgenden Identifikatoren gehören zu den Variablen unterhalb der Instanz. I
 | Status, Updated | Letztes Ergebnis und Unix-Zeitpunkt des letzten erfolgreichen Abrufs |
 | Salt, Capacity, Dose | Gerätebestand, Kapazität und Salz je Regeneration in kg |
 | Level | Berechneter Gerätefüllstand in Prozent |
-| CycleSalt | Letzter möglicher Regenerationszeitraum aus dem Salzverlauf |
+| CycleSalt | Salzvergleich anhand der E1-Regenerationsmarkierung |
 | RawSalt, SaltChanges, LastDrop, LastRise, MinSalt | E3-Rohwert, Verlauf, letzte Abnahme und Zunahme sowie beobachteter Mindestbestand in kg |
 | Local, History | Lokaler Bestand und JSON-Protokoll der manuellen Buchungen |
 | Annual, Years | Beobachteter Verbrauch im laufenden Kalenderjahr und JSON nach Jahren |
-| Days | Beim Shelly ab 24 Stunden mit beobachtetem Verbrauch, beim Pi anhand der Regenerationshäufigkeit |
+| Days | Geschätzte Salzreichweite anhand der Regenerationshäufigkeit |
 | Firmware, Radio, RSSI | Anlagen- und Funkfirmware, letzte gemessene Signalstärke in dBm |
 | DayIndex, QuarterIndex, Details | Ringpufferpositionen und direkt gelesene JSON-Merkmale |
 
@@ -205,8 +219,6 @@ Unbekannte Messwerte stehen auf −1, fehlende Zeitpunkte und ein unbekanntes RS
 Unter **Salzverlauf der BWT** erscheinen bis zu 100 lokal beobachtete Änderungen aus regulären Statusabfragen.
 
 Bei der Casa 22L mit Firmware 2.21 und 52 kg Nennkapazität entsprechen die 30 Eingabestufen laut [Kalibrierung](https://github.com/Micka41/bwt-aqa-perla-ble/issues/4) je 7.000 Rohwerteinheiten bzw. 1,75 kg. Stufe 3 ergibt 5,25 kg und 10,1 %. Sinkt der Vorrat exakt auf eine dieser Stufen, wertet das Modul dies als Korrektur. Der neue Stand dient als Ausgangspunkt. Jahresverbrauch, Verbrauch für die Reichweite und lokaler Vorrat werden dadurch nicht belastet.
-
-**Regenerationen über Shelly** werden ohne direkten Nachweis höchstens als möglicher Zeitraum angezeigt. Die Abnahme zwischen zwei Messungen innerhalb von 30 Minuten muss genau zur unveränderten Dosis passen. Bei Firmware 2.x werden beide möglichen Skalierungen geprüft (bei 1,98 kg also 1.980 oder 7.920 Rohwerteinheiten). Welche Skalierung die Anlage beim Verbrauch verwendet, ist offen. Gleichbleibender Vorrat, manuelle Eingabestufen und längere Messlücken erzeugen keinen Hinweis. Es gibt keine automatische Zählung aufgrund dieser Vermutung.
 
 Diese Zuordnung ist eine Schätzung. Eine echte Abnahme auf genau eine Eingabestufe kann übergangen werden. Andere Abnahmen zählen zum geschätzten Verbrauch. Mehrere Änderungen zwischen zwei Abfragen lassen sich nicht trennen.
 
@@ -237,30 +249,12 @@ Beispiel für 2.21 mit Rohwert 153220 und Kapazität 52 kg ergibt 38,305 kg und 
 
 Die JSON-Merkmale 0201, 0401 und 0402 enthalten Firmware- und Kapazitätsangaben. Das unveränderte Prozentfeld bleibt im Diagnosewert Bluetooth-JSON sichtbar.
 
-## Diagnose
-
-Bei Fehlern folgt nach einer, drei und anschließend 15 Minuten ein neuer Versuch, spätestens zum regulären Intervall. Bei belegter Verbindung die BWT-App schließen. Falls die Suche leer bleibt, die Reichweite prüfen und die Suche wiederholen. Bei Problemen mit Namensauflösung eine reservierte IPv4-Adresse verwenden.
-
-Dieses PHP-Skript lässt sich zur Diagnose in Symcon einfügen. Den Platzhalter durch den lokalen Hostnamen ersetzen. Es liest nur die verfügbaren Methoden und muss nicht auf dem Shelly installiert werden.
-
-```php
-<?php
-$host = 'SHELLY-HOSTNAME';
-$ctx = stream_context_create(['http' => ['timeout' => 5]]);
-$json = file_get_contents("http://$host/rpc/Shelly.ListMethods", false, $ctx);
-if ($json !== false) {
-    foreach (json_decode($json, true)['methods'] as $method) {
-        if (str_starts_with($method, 'BLE.Client.')) echo $method . PHP_EOL;
-    }
-}
-```
-
-Benötigt werden Scan, ListConnections, Connect, Discover, Read und Disconnect. Für einen manuellen Abruf aus einem Symcon-Skript steht `BWTP_Refresh($instanzID);` zur Verfügung.
-
 ## Entwicklung
 
-Der Offline-Test `php tests/test.php` prüft Dekodierung, Buchungen, Kapazitätsgrenze und Verbrauch mit simulierten Symcon-Funktionen. Der optionale Aufruf mit `--live` liest über die Umgebungsvariablen Host und Address eine reale Anlage. Er führt keine Nachfüllbefehle am Gerät aus.
+Der Offline-Test `php tests/test.php` prüft Dekodierung, Buchungen, Kapazitätsgrenze und Verbrauch mit simulierten Symcon-Funktionen. Der optionale Aufruf mit `--live` liest über die Umgebungsvariablen PiHost, PiToken und Address eine reale Anlage. Er führt keine Nachfüllbefehle am Gerät aus.
 
 Weitere Offline-Tests sind `php tests/statistics.php`, `php tests/lifecycle.php`, `node tests/tile.js` und `python3 tests/bridge.py`. Mit `PHP_BIN=$(command -v php) python3 tests/bridge.py` prüft der letzte Test auch den HTTP-Zugriff des PHP-Moduls auf einen lokalen Testdienst mit simuliertem Bluetooth und aufgezeichneten Messwerten. Port 8765 muss auf dem Testrechner frei sein.
 
 Die laufende Entwicklung findet ausschließlich auf `development` statt.
+
+Die Tests für den ESPHome-Adapter und den lokalen Ruuvi-MQTT-Test benötigen `aioesphomeapi==46.35.1` und `paho-mqtt==2.1.0`. Aufrufe mit `python3 tests/esp32.py`, `python3 tests/ruuvi_test.py` und `python3 tests/ruuvi_mqtt.py`. Die MQTT-Prüfung verwendet nur Loopback.

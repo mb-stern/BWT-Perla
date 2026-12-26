@@ -79,16 +79,16 @@ final class PerlaStatistics
         $available=$reply['available'] ?? self::SIZE;
         if (!is_int($available) || $available<0 || $available>self::SIZE ||
             !is_array($older) || !array_is_list($older) || count($older)+count($words)>450) {
-            throw new RuntimeException('Pi · ungültige Blockgrösse');
+            throw new RuntimeException('BWT-Dienst · ungültige Blockgrösse');
         }
         foreach ($older as $word) {
-            if (!is_int($word) || $word<0 || $word>=32768) throw new RuntimeException('Pi · ungültiger Rückblick');
+            if (!is_int($word) || $word<0 || $word>=32768) throw new RuntimeException('BWT-Dienst · ungültiger Rückblick');
         }
         $samples=array_slice(array_merge($older,$previous,$words),-self::SIZE);
         $length=count($samples);
         if (!$s['legacy'] && (($reply['first'] ?? null)!==($s['head']-$length+self::SIZE)%self::SIZE ||
             $length>$available || ($length<$available && !$older))) {
-            throw new RuntimeException('Pi · Lücke im Viertelstundenblock');
+            throw new RuntimeException('BWT-Dienst · Lücke im Viertelstundenblock');
         }
         $s['samples']=$samples;
         $s['more']=!$s['legacy'] && $length<$available;
@@ -167,7 +167,7 @@ final class PerlaStatistics
         $v['QuarterPhase']=$s['phase'];
         $v['DayRollover']=$s['rollover'] ?? 'Noch unbekannt';
         $v['SampleCount']=$length;
-        $v['PeriodStatus']=$s['legacy'] ? 'Pi-Dienst aktualisieren · verkürzter Zeitraum' :
+        $v['PeriodStatus']=$s['legacy'] ? 'BWT-Dienst aktualisieren · verkürzter Zeitraum' :
             ($length.' von '.$available.' Intervallen'.($s['more'] ? ' · Aufbau' : ' · aktuell'));
         if ($s['gap']) $v['PeriodStatus'].=' · Zähler mit Messlücke';
     }

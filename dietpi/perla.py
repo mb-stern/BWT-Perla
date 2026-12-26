@@ -93,28 +93,129 @@ async def radio(address=None, since=None, depth=None):
     if result is None:
         raise ValueError("Perla nicht gefunden. Reichweite und BWT-App prüfen.")
     async with BleakClient(result, timeout=10) as client:
-        for n, prop in [(1, "notify"), (2, "write"), (3, "read"), (4, "read")]:
-            ch = client.services.get_characteristic(uuid(n))
-            if not ch or ch.service_uuid.lower() != uuid(0) or prop not in ch.properties:
-                raise ValueError("BWT-GATT-Merkmale fehlen")
-        queue = asyncio.Queue(32)
-        await client.start_notify(uuid(1), lambda _, data: queue.put_nowait(bytes(data)))
+        return await read_perla(client, address, signal, since, depth)
+
+
+async def read_perla(client, address, signal, since, depth):
+    for n, prop in [(1, "notify"), (2, "write"), (3, "read"), (4, "read")]:
+        ch = client.services.get_characteristic(uuid(n))
+        if not ch or ch.service_uuid.lower() != uuid(0) or prop not in ch.properties:
+            raise ValueError("BWT-GATT-Merkmale fehlen")
+    queue = asyncio.Queue(32)
+    await client.start_notify(uuid(1), lambda _, data: queue.put_nowait(bytes(data)))
+    try:
+        await client.read_gatt_char(uuid(4))
+        status = await client.read_gatt_char(uuid(3))
+        raw, head, _, _, capacity, flags, major, minor = struct.unpack_from("<IHHHHBBB", status)
+        if (major, minor, capacity) != (2, 21, 52) or raw > 210000:
+            raise ValueError("E2 nur für die geprüfte Perla 2.21 mit 52 kg freigegeben")
+        data = await read_window(client, queue, head, flags, since, depth)
+        info = {}
+        for key in ("0201", "0401", "0402"):
+            feature = "2724" + key + "-677e-44da-8438-233d35c42735"
+            if client.services.get_characteristic(feature):
+                info[key] = json.loads(await client.read_gatt_char(feature))
+        return dict(data, address=address, status=status.hex(), rssi=signal, info=info)
+    finally:
+        if client.is_connected:
+            await client.stop_notify(uuid(1))
+
+
+class ProxyGatt:
+    """Minimaler Adapter für den gemeinsamen Perla-Lesepfad."""
+    def __init__(self, api, address):
+        self.api = api
+        self.address = address
+        self.is_connected = False
+        self.services = self
+        self.handles = {}
+        self.stop = None
+
+    def state(self, connected, mtu, error):
+        self.is_connected = connected
+
+    async def discover(self):
+        from types import SimpleNamespace
+        result = await self.api.bluetooth_gatt_get_services(self.address)
+        for service in result.services:
+            for ch in service.characteristics:
+                names = [label for bit, label in ((2, "read"), (8, "write"), (16, "notify"))
+                         if ch.properties & bit]
+                self.handles[ch.uuid.lower()] = SimpleNamespace(
+                    handle=ch.handle, service_uuid=service.uuid.lower(), properties=names)
+
+    def get_characteristic(self, key):
+        return self.handles.get(key)
+
+    async def read_gatt_char(self, key):
+        return await self.api.bluetooth_gatt_read(self.address, self.handles[key].handle)
+
+    async def write_gatt_char(self, key, cmd, response):
+        if key != uuid(2) or len(cmd) != 7 or cmd[0] != 2:
+            raise ValueError("Nur READ_BUFFER erlaubt")
+        await self.api.bluetooth_gatt_write(self.address, self.handles[key].handle, cmd, response)
+
+    async def start_notify(self, key, callback):
+        self.stop, _ = await self.api.bluetooth_gatt_start_notify(
+            self.address, self.handles[key].handle, callback)
+
+    async def stop_notify(self, key):
+        await self.stop()
+
+
+async def proxy_radio(address=None, since=None, depth=None):
+    host = os.getenv("BWT_ESP_HOST")
+    key = os.getenv("BWT_ESP_KEY")
+    if not host or not key:
+        raise ValueError("ESPHome-Proxy im BWT-Dienst einrichten")
+    from aioesphomeapi import APIClient
+    from aioesphomeapi.model import BluetoothProxyFeature
+    api = APIClient(host, 6053, noise_psk=key)
+    await api.connect(login=True)
+    try:
+        flags = (await api.device_info()).bluetooth_proxy_feature_flags
+        required = BluetoothProxyFeature.ACTIVE_CONNECTIONS | BluetoothProxyFeature.REMOTE_CACHING
+        if flags & required != required:
+            raise ValueError("Aktuellen ESPHome Bluetooth Proxy mit active: true verwenden")
+        found = {}
+        match = asyncio.Event()
+        target = None
+
+        def observe(adv):
+            nonlocal target
+            mac = adv.address.to_bytes(6, "big").hex(":")
+            name = adv.name or ""
+            if re.search("bwt|perla", name, re.I) or uuid(0) in adv.service_uuids:
+                found[mac] = {"local_name": name or "BWT", "rssi": adv.rssi}
+            if mac == address:
+                target = adv
+                match.set()
+
+        unsubscribe = api.subscribe_bluetooth_le_advertisements(observe)
         try:
-            await client.read_gatt_char(uuid(4))
-            status = await client.read_gatt_char(uuid(3))
-            raw, head, _, _, capacity, flags, major, minor = struct.unpack_from("<IHHHHBBB", status)
-            if (major, minor, capacity) != (2, 21, 52) or raw > 210000:
-                raise ValueError("E2 nur für die geprüfte Perla 2.21 mit 52 kg freigegeben")
-            data = await read_window(client, queue, head, flags, since, depth)
-            info = {}
-            for key in ("0201", "0401", "0402"):
-                feature = "2724" + key + "-677e-44da-8438-233d35c42735"
-                if client.services.get_characteristic(feature):
-                    info[key] = json.loads(await client.read_gatt_char(feature))
-            return dict(data, address=address, status=status.hex(), rssi=signal, info=info)
+            if address is None:
+                await asyncio.sleep(5)
+                return {"devices": found}
+            await asyncio.wait_for(match.wait(), 8)
+            client = ProxyGatt(api, target.address)
+            remove = await api.bluetooth_device_connect(
+                target.address, client.state, timeout=9, disconnect_timeout=2,
+                feature_flags=flags, address_type=target.address_type)
+            try:
+                if not client.is_connected:
+                    raise ValueError("ESP32 konnte die Perla nicht verbinden")
+                await client.discover()
+                return await read_perla(client, address, target.rssi, since, depth)
+            finally:
+                try:
+                    if client.is_connected:
+                        await api.bluetooth_device_disconnect(target.address, timeout=2)
+                finally:
+                    remove()
         finally:
-            if client.is_connected:
-                await client.stop_notify(uuid(1))
+            unsubscribe()
+    finally:
+        await api.disconnect()
 
 
 @contextmanager
@@ -160,7 +261,8 @@ class Handler(BaseHTTPRequestHandler):
         auth = self.headers.get("Authorization", "")
         if not hmac.compare_digest(auth.encode(), self.server.auth):
             return self.respond(401, {"error": "Pi-Zugangsschlüssel prüfen"})
-        if self.path not in ("/v1/scan", "/v1/read"):
+        proxy = self.path in ("/v1/esp32/scan", "/v1/esp32/read")
+        if not proxy and self.path not in ("/v1/scan", "/v1/read"):
             return self.respond(404, {"error": "Unbekannte Funktion"})
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -173,7 +275,7 @@ class Handler(BaseHTTPRequestHandler):
             depth = args.get("depth")
             if depth is not None and (type(depth) is not int or not 0 <= depth <= SIZE):
                 raise ValueError
-            if self.path == "/v1/read":
+            if self.path.endswith("/read"):
                 if not isinstance(addr, str) or not MAC.fullmatch(addr):
                     raise ValueError
                 if since is not None and (type(since) is not int or not 0 <= since < SIZE):
@@ -183,7 +285,9 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self.respond(400, {"error": "Ungültige Abfrage"})
         try:
-            task = asyncio.run_coroutine_threadsafe(execute(addr, since, depth), self.server.loop)
+            operation = (asyncio.wait_for(proxy_radio(addr, since, depth), 24)
+                         if proxy else execute(addr, since, depth))
+            task = asyncio.run_coroutine_threadsafe(operation, self.server.loop)
             data = task.result()
         except TimeoutError:
             return self.respond(504, {"error": "Bluetooth-Zeitüberschreitung"})
@@ -192,7 +296,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(502, {"error": "Bluetooth-Verbindung zu BlueZ abgebrochen. Dienstprotokoll prüfen."})
         except Exception as exc:
             traceback.print_exc()
-            return self.respond(502, {"error": str(exc) or type(exc).__name__})
+            message = str(exc) if not proxy or isinstance(exc, ValueError) else "ESPHome · " + type(exc).__name__
+            return self.respond(502, {"error": message or type(exc).__name__})
         self.respond(200, data)
 
 
