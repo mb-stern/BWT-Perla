@@ -44,15 +44,17 @@ assert.equal(e.panel.hidden,false);
 assert.equal(e.scale.hidden,false);
 assert.equal(e.booking.hidden,true);
 assert.deepEqual(e.levels.children.map(row=>row.children.map(c=>c.textContent)),
- [[5,3],[10,6],[15,9],[20,11],[25,14],[30,17],[35,20],[40,23],[45,26],[50,29],[52,30]].map(([kg,l],i)=>[kg+' kg',['6 cm','13 cm','19 cm','26 cm','32 cm','38 cm','45 cm','51 cm','58 cm','64 cm','67 cm'][i],String(l)]));
+ [[5,3],[10,6],[15,9],[20,11],[25,14],[30,17],[35,20],[40,23],[45,26],[50,29],[52,30]].map(([kg,l],i)=>[kg+' kg',['6 cm','13 cm','19 cm','26 cm','32 cm','38 cm','45 cm','51 cm','58 cm','–','–'][i],String(l)]));
 for(const [kg,l] of [[0,0],[5.25,3],[22,13],[24.755,14],[29.755,17],[52,30]]){
  e.total.valueAsNumber=kg;e.total.oninput();
  assert.equal(e.setting.textContent.split(' · ')[0],'≈ Stufe '+l);
 }
-assert.equal(e.setting.textContent,'≈ Stufe 30 · ca. 67 cm');
+assert.equal(e.setting.textContent,'≈ Stufe 30 · Höhe unbekannt');
+e.total.valueAsNumber=46.5;e.total.oninput();
+assert.match(e.setting.textContent,/Höhe unbekannt/);
 e.total.valueAsNumber=25;e.total.oninput();
 assert.equal(e.setting.textContent,'≈ Stufe 14 · ca. 32 cm');
-for(const [cm,label] of [[3,'≈ 2.3 kg · Stufe 1'],[32,'≈ 25 kg · Stufe 14'],[35,'≈ 27.3 kg · Stufe 16'],[0,'≈ 0 kg · Stufe 0'],[2,'≈ 1.6 kg · Stufe 1'],[36,'≈ 28.1 kg · Stufe 16'],[64,'≈ 50 kg · Stufe 29'],[66.56,'≈ 52 kg · Stufe 30'],[67,'≈ 52 kg · Stufe 30'],[-1,'0 bis 67 cm eingeben'],[68,'0 bis 67 cm eingeben'],[NaN,'']]){
+for(const [cm,label] of [[3,'≈ 2.3 kg · Stufe 1'],[32,'≈ 25 kg · Stufe 14'],[35,'≈ 27.3 kg · Stufe 16'],[0,'≈ 0 kg · Stufe 0'],[2,'≈ 1.6 kg · Stufe 1'],[36,'≈ 28.1 kg · Stufe 16'],[59.9,'≈ 46.8 kg · Stufe 27'],[60,'0 bis 59,9 cm eingeben'],[67,'0 bis 59,9 cm eingeben'],[-1,'0 bis 59,9 cm eingeben'],[NaN,'']]){
  e.heightCm.valueAsNumber=cm;e.heightCm.oninput();
  assert.equal(e.fromHeight.textContent,label);
  assert.equal(e.setting.textContent,'');
