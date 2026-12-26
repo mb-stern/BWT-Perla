@@ -5,16 +5,27 @@ require_once __DIR__.'/Pi.php';
 
 class BWTPerla extends IPSModuleStrict
 {
+    private const OLD_NAMES = [
+        'CycleSalt'=>'Letzter Hinweis auf Regeneration (geschätzt)',
+        'Regenerating'=>'Regeneration im letzten Intervall',
+        'LastRegenAt'=>'Letzte Regeneration (Beginn geschätzt)',
+        'LastCycleSalt'=>'Salzabnahme letzte Regeneration',
+        'CycleWindow'=>'Regenerationsstarts im Zeitfenster',
+        'CycleQuarter'=>'Letzter Regenerationsstart (Viertelstundenindex)',
+        'WaterSinceCycle'=>'Wasser seit Regenerationsbeginn',
+        'Dose'=>'Salz je Regeneration',
+    ];
+
     private const FIELDS = [
         'Salt'=>['Float','Salzvorrat Gerät'], 'Level'=>['Float','Füllstand berechnet'],
         'RawSalt'=>['Integer','Salzrohwert'],
-        'CycleSalt'=>['String','Letzter Hinweis auf Regeneration (geschätzt)'],
+        'CycleSalt'=>['String','Salzvergleich zur E1-Markierung'],
         'SaltEvent'=>['String','Letzte Änderung des Salzvorrats'],
         'SaltChanges'=>['String','Salzverlauf Gerät'],
         'MinSalt'=>['Float','Niedrigster beobachteter Salzvorrat'],
         'LastRise'=>['Float','Letzte Zunahme des Salzvorrats'],
         'LastDrop'=>['Float','Letzte Abnahme des Salzvorrats'],
-        'Capacity'=>['Integer','Maximale Kapazität'], 'Dose'=>['Float','Salz je Regeneration'],
+        'Capacity'=>['Integer','Maximale Kapazität'], 'Dose'=>['Float','Solldosis je voller Regeneration'],
         'Alarm'=>['Boolean','Salzalarm Gerät'], 'Low'=>['Boolean','Salzmangel berechnet'],
         'Days'=>['Integer','Reichweite geschätzt'], 'Short'=>['Boolean','Geringe Reichweite berechnet'],
         'Firmware'=>['String','Firmware'], 'Radio'=>['String','Bluetooth-Firmware'],
@@ -39,13 +50,13 @@ class BWTPerla extends IPSModuleStrict
         'WaterYesterday'=>['Integer','Wasser gestern'],
         'WaterWeek'=>['Integer','Wasser letzte sieben abgeschlossene Tage'],
         'DailyMean'=>['Float','Tagesmittel Wasser (bis 30 Tage)'],
-        'Regenerating'=>['Boolean','Regeneration im letzten Intervall'],
+        'Regenerating'=>['Boolean','Regeneration im letzten Intervall markiert'],
         'CyclesToday'=>['Integer','Regenerationen heute'],
         'PowerCutsToday'=>['Integer','Stromunterbrechungen heute'],
-        'LastRegenAt'=>['Integer','Letzte Regeneration (Beginn geschätzt)'],
-        'LastCycleSalt'=>['Float','Salzabnahme letzte Regeneration'],
+        'LastRegenAt'=>['Integer','Letzte Regeneration (markiertes Intervall ab)'],
+        'LastCycleSalt'=>['Float','Salzverbrauch letzte Regeneration (geschätzt)'],
         'CycleAverage'=>['Float','Mittlerer Wasserverbrauch zwischen Regenerationen'],
-        'CycleWindow'=>['Integer','Regenerationsstarts im Zeitfenster'],
+        'CycleWindow'=>['Integer','Regenerationen im Zeitfenster'],
         'Weeks'=>['Integer','Reichweite in Wochen geschätzt'],
         'RefillAt'=>['Integer','Voraussichtliches Nachfülldatum'],
         'QuarterPhase'=>['Integer','Schreibzeit innerhalb der Viertelstunde geschätzt'],
@@ -54,8 +65,8 @@ class BWTPerla extends IPSModuleStrict
         'PeriodStatus'=>['String','Viertelstundenstatus'],
         'QuarterRegen'=>['Integer','Regenerationsbit letzte Viertelstunde'],
         'QuarterWater'=>['Integer','Wasser letzte Viertelstunde'],
-        'CycleQuarter'=>['Integer','Letzter Regenerationsstart (Viertelstundenindex)'],
-        'WaterSinceCycle'=>['Integer','Wasser seit Regenerationsbeginn']
+        'CycleQuarter'=>['Integer','Letzte Regenerationsmarkierung (Viertelstundenindex)'],
+        'WaterSinceCycle'=>['Integer','Wasser ab markiertem Intervall']
     ];
 
     private const STANDARD = [
@@ -228,7 +239,8 @@ class BWTPerla extends IPSModuleStrict
             $variable=$this->GetIDForIdent($id);
             // Nur frühere Standardnamen anpassen. Eigene Namen bleiben erhalten.
             $unit=$id==='Years' ? 'kg' : (self::UNITS[$id][0] ?? '');
-            if (($unit!=='' && IPS_GetName($variable)===$name.' ('.$unit.')') ||
+            if ((isset(self::OLD_NAMES[$id]) && IPS_GetName($variable)===self::OLD_NAMES[$id]) ||
+                ($unit!=='' && IPS_GetName($variable)===$name.' ('.$unit.')') ||
                 ($id==='CycleSalt' && IPS_GetName($variable)==='Salzvergleich bei erkannter Regeneration')) {
                 IPS_SetName($variable,$name);
             }
@@ -263,6 +275,7 @@ class BWTPerla extends IPSModuleStrict
         }
         if ($this->reading('Updated')>0 && $this->ledger()) {
             $a=$this->migrateBalance($this->ledger(),$this->reading('Firmware'),$this->reading('Capacity'));
+            self::matchCycle($a);
             $this->WriteAttributeString('Ledger',json_encode($a,JSON_THROW_ON_ERROR));
             $this->balance($a);
         }
@@ -425,15 +438,69 @@ class BWTPerla extends IPSModuleStrict
         return $a;
     }
 
+    // E1 datiert das markierte Intervall. Der E3-Abfall kann bereits vor dessen
+    // Übertragung sichtbar sein. Deshalb die gespeicherten Messpaare verwenden.
+    private static function matchCycle(array &$a): void
+    {
+        if (!isset($a['pi'])) return;
+        $pi=&$a['pi'];
+        $at=$pi['lastTime'] ?? 0;
+        if (!$at) return;
+        if (isset($pi['matchedAt']) && abs($pi['matchedAt']-$at)<900) return;
+        unset($pi['matchedAt'],$pi['startRaw'],$pi['interrupted']);
+        $pi['lastCycleSalt']=-1.0;
+        $pi['summary']='E1 · Regeneration markiert · keine eindeutige Salzabnahme';
+        $hits=[];
+        foreach ($a['changes'] ?? [] as $i=>$row) {
+            // Höchstens eine weitere Viertelstunde bis zur nächsten Statusabfrage.
+            if (isset($row['from'],$row['to'],$row['delta']) && $row['to']>=$at &&
+                $row['to']<=$at+1800 && $row['from']<=$at+900) $hits[]=$i;
+        }
+        if (count($hits)!==1) return;
+        $i=$hits[0];
+        $row=&$a['changes'][$i];
+        $gap=$row['to']-$row['from'];
+        if ($gap<0 || $gap>1800 || !empty($row['correction']) || $row['delta']>=0 ||
+            !isset($row['raw'],$row['before']) || $row['raw']<=0 ||
+            ($a['firmware'] ?? '')!=='2.21' || $row['raw']%7000===0) return;
+        $before=(int)round($row['before']*4000);
+        $diff=$before-$row['raw'];
+        $dose=$row['dose'] ?? $a['dose'] ?? 0;
+        if ($dose<=0 || ($diff!==$dose && $diff!==4*$dose) ||
+            abs($row['delta']+$diff/4000)>0.00001) return;
+        $estimate=$dose/1000.0;
+        // Der Jahreswert enthält schon die umgerechnete Bestandsabnahme.
+        // Nur die Differenz ergänzen, auch beim Update einer alten Instanz.
+        if (!isset($row['matchedAt'])) {
+            $year=date('Y',$row['to']);
+            $extra=round($estimate+$row['delta'],5);
+            if (($a['years'][$year] ?? 0)<-$row['delta'] || ($a['used'] ?? 0)<-$row['delta']) return;
+            $a['years'][$year]=round($a['years'][$year]+$extra,4);
+            $a['used']=round($a['used']+$extra,4);
+            $booking=!empty($a['log']) ? end($a['log']) : false;
+            if (isset($a['local']) && (!$booking || strtotime($booking['date'])<$row['to'])) {
+                $a['local']=max(0,round($a['local']-$extra,4));
+            }
+            $row['matchedAt']=$at;
+            $row['dose']=$dose;
+        } elseif (abs($row['matchedAt']-$at)>=900) return;
+        $pi['matchedAt']=$at;
+        $pi['lastCycleSalt']=$estimate;
+        $pi['summary']=sprintf('E1 · Rohwert %d → %d · Vorratsabnahme %.3f kg · Verbrauch geschätzt %.3f kg',
+            $before,$row['raw'],-$row['delta'],$estimate);
+    }
+
     private function account(array $v,?array $quarters=null): void
     {
         $a=$this->migrateBalance($this->ledger(),$v['Firmware'],$v['Capacity']);
         $a+=['balanceVersion'=>2,'start'=>time(),'used'=>0.0,'years'=>[],'local'=>$v['Salt'],'last'=>$v['Salt'],'log'=>[]];
-        $now=time();
+        $now=$quarters['time'] ?? time();
         if ($quarters!==null) $a['pi']=$quarters;
         $correction=self::levelSetting($v['RawSalt'],$v['Firmware'],$v['Capacity']);
         if (($a['raw'] ?? null)!==$v['RawSalt']) {
-            $change=['to'=>$now,'raw'=>$v['RawSalt'],'kg'=>$v['Salt']];
+            $dose=(int)round($v['Dose']*1000);
+            $change=['to'=>$now,'raw'=>$v['RawSalt'],'kg'=>$v['Salt'],
+                'dose'=>($a['dose'] ?? $dose)===$dose ? $dose : 0];
             if (isset($a['sample'])) {
                 $change+=['from'=>$a['sample'],'before'=>$a['last'],'delta'=>round($v['Salt']-$a['last'],5)];
             }
@@ -452,7 +519,7 @@ class BWTPerla extends IPSModuleStrict
         $a['dose']=(int)round($v['Dose']*1000);
         $a['firmware']=$v['Firmware'];
         $drop=round($a['last']-$v['Salt'],4);
-        $year=date('Y');
+        $year=date('Y',$now);
         $a['years'][$year] ??= 0.0;
         if ($drop>0 && !$correction) {
             $a['used']=round($a['used']+$drop,4);
@@ -460,6 +527,7 @@ class BWTPerla extends IPSModuleStrict
             $a['local']=max(0,$a['local']-$drop);
         }
         $a['last']=$v['Salt'];
+        self::matchCycle($a);
         $this->WriteAttributeString('Ledger',json_encode($a,JSON_THROW_ON_ERROR));
         $this->balance($a);
     }
@@ -468,6 +536,7 @@ class BWTPerla extends IPSModuleStrict
     {
         $hint=$a['pi']['summary'] ?? 'Noch kein E1-Vergleich';
         $this->record('CycleSalt',$hint);
+        $this->record('LastCycleSalt',(float)($a['pi']['lastCycleSalt'] ?? -1));
         $this->record('MinSalt',(float)($a['minSalt'] ?? -1));
         $this->record('LastRise',(float)($a['lastRise'] ?? -1));
         $this->record('LastDrop',(float)($a['lastDrop'] ?? -1));

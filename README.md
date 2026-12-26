@@ -118,41 +118,51 @@ Der Dienst abonniert E1, liest E4 und E3, prüft das Geräteformat und fordert �
 | DailyMean | Liter je 24 Stunden für das verfügbare Zeitfenster ab 96 Intervallen |
 | QuarterWater, QuarterRegen | Liter und Regenerationsbit im letzten abgeschlossenen Intervall |
 | Regenerating | Dasselbe Bit als Boolean für InfoCenter. Bei der Überwachung zusätzlich Offline prüfen |
-| CyclesToday, PowerCutsToday | Heute beobachtete Beginnmarkierungen für Regenerationen und Stromausfälle |
-| LastRegenAt, CycleQuarter | Geschätzter Beginn der letzten Regeneration und Index im Ringspeicher |
-| CycleWindow | Im aktuell verfügbaren Fenster erkannte Starts |
-| WaterSinceCycle | Liter seit der letzten erkannten Regeneration inklusive Startintervall |
-| CycleAverage | Mittlere Literzahl zwischen zwei Starts, ab zwei erkannten Starts |
+| CyclesToday, PowerCutsToday | Heute erkannte Regenerationsmarkierungen und Stromunterbrechungen |
+| LastRegenAt, CycleQuarter | Geschätzter Beginn des markierten Intervalls und Index im Ringspeicher |
+| CycleWindow | Im verfügbaren Fenster erkannte Regenerationen |
+| WaterSinceCycle | Liter ab dem letzten markierten Intervall, einschliesslich dieses Intervalls |
+| CycleAverage | Mittlere Literzahl zwischen zwei Regenerationsmarkierungen |
 | RemainingSoftWater | Geschätzte Restmenge in Litern bis zum mittleren Zyklusverbrauch |
 | NextRegenAt | Geschätzter Zeitpunkt der nächsten Regeneration |
 | SaltPerM3 | Rechnerischer Salzbedarf in kg/m³ bei voller Dosis |
-| FrequentRegen | Letzter Abstand zwischen zwei Starts ungewöhnlich kurz |
+| FrequentRegen | Letzter Abstand zwischen zwei Markierungen ungewöhnlich kurz |
 | NightWater, NightMedian | Liter der letzten abgeschlossenen Nacht und Median der vorherigen Nächte |
 | HighNightWater | Auffälliger nächtlicher Wasserverbrauch |
-| LastCycleSalt | Beobachtete Salzabnahme rund um die letzte abgeschlossene Markierung in kg |
+| LastCycleSalt | Geschätzte Dosis der letzten eindeutig zugeordneten Regeneration in kg |
 | Days, Weeks, RefillAt | Geschätzte Resttage, ganze Wochen und voraussichtlicher Tag des leeren Vorrats |
 | QuarterPhase, DayRollover | Geschätzte Schreibminute im Intervall und Uhrzeit des Gerätetageswechsels |
 | SampleCount, PeriodStatus | Umfang und Zustand des Viertelstundenfensters |
 
 **Zeitbezug.** Die BWT liefert Indizes ohne Uhrzeit. Anfangs dient die letzte volle Viertelstunde in Symcon als Bezugspunkt. Aus Indexwechseln grenzt das Modul die Schreibphase ein. Bei zu ungenauen Beobachtungen bleibt die Phase unbekannt. Der Wechsel des Geräte-Tagesindex dient nur zur Diagnose. Kalenderwerte folgen der lokalen Symcon-Zeitzone einschliesslich Sommerzeit.
 
-**Regeneration.** Ein Übergang von 0 auf 1 bei Bit 0x0800 zählt als Start. Bleibt das Bit über mehrere Intervalle gesetzt, zählt es einmal. Dasselbe Verfahren gilt für Stromunterbrechungen mit 0x0400. Beginnt das Zeitfenster mitten in einer Markierung, fehlt der Beginn. Der Wert des letzten abgeschlossenen Intervalls kann von der aktuellen Displayanzeige abweichen.
+**Regeneration.** Ein Wechsel des Bits 0x0800 von 0 auf 1 zählt als Regenerationsmarkierung. Zusammenhängende Markierungen zählen einmal. Bei einer manuellen Regeneration an der Casa 22L erschien das Bit erst im Intervall des Abschlusses. LastRegenAt bezeichnet daher den geschätzten Anfang der markierten Viertelstunde. Der tatsächliche Beginn, das genaue Ende und die Dauer sind unbekannt. WaterSinceCycle schliesst diese Viertelstunde ein und kann auch Spülwasser und Haushaltsverbrauch enthalten. Für Unterbrechungen gilt dieselbe Flankenerkennung bei 0x0400.
 
-**Salz.** E1 enthält keine Salzmenge. CycleSalt vergleicht die Rohwerte vor und nach der Markierung mit der eingestellten Dosis. Die Abnahme ist eine Differenz aus Statusabfragen, keine physische Messung. Für einen rein historischen Zyklus, bei erkannten Korrekturen, Nachfüllungen oder fehlendem Ausgangswert bleibt der Verbrauch unbekannt. Ein unveränderter Vorrat bei durchgängiger Beobachtung ergibt 0 kg. SaltEvent kennzeichnet eine Zunahme als mögliche Nachfüllung oder Korrektur.
+**Salz.** E1 liefert die Markierung, E3 den Vorrat und die Solldosis. Das Modul vergleicht den gespeicherten Salzverlauf mit dem letzten markierten Intervall. Der Messzeitraum muss dieses Intervall berühren, darf höchstens 30 Minuten lang sein und spätestens 30 Minuten nach Intervallbeginn enden. Auch eine vor der Übertragung von E1 erkannte Abnahme bleibt damit zuordenbar. Bei fehlenden, mehrdeutigen oder als Korrektur erkannten Änderungen bleibt LastCycleSalt unbekannt.
 
-Die Schätzung der Reichweite folgt dem Prinzip des [Referenzprojekts](https://github.com/Micka41/bwt-aqa-perla-ble). Aus den erkannten Starts je Tag und der Dosis pro voller Regeneration ergibt sich der geschätzte Tagesbedarf. Grundlage sind die E1-Intervalle im begrenzten Zeitfenster. Es werden keine Gerätetage aus dem Langzeitspeicher geladen. Mindestens zwei Tage und ein Start sind erforderlich. Die Schätzung kann bei Teilregenerationen abweichen. Das Nachfülldatum bleibt nach der Initialisierung bis zur nächsten relevanten Änderung stabil.
+Für die Casa 22L mit Firmware 2.21 gilt die [Kalibrierung des Vorrats](https://github.com/Micka41/bwt-aqa-perla-ble/issues/4). Der [Referenzcode](https://github.com/Micka41/bwt-aqa-perla-ble/blob/main/custom_components/bwt_aqa_perla_ble/coordinator.py) liest die Dosis separat in Gramm. Beispiel für eine manuelle Regeneration
+
+| Grösse | Rechnung | Wert |
+|---|---|---|
+| Vorrat vor und nach der Regeneration | 21 000 bzw. 19 020 geteilt durch 4 000 | 5,250 bzw. 4,755 kg |
+| LastDrop, Abnahme der Vorratsanzeige | 5,250 − 4,755 | 0,495 kg |
+| LastCycleSalt, geschätzter Verbrauch | Solldosis 1 980 g geteilt durch 1 000 | 1,980 kg |
+
+Die tatsächliche Salzmenge wird nicht gewogen. Bei einer Rohwertdifferenz von genau einer Solldosis in Gramm oder dem Vierfachen verwendet das Modul mit passender Markierung eine volle Solldosis als Schätzung. Die unterschiedliche Skalierung bleibt in CycleSalt sichtbar. Ohne Zuordnung bleibt für die Jahresbilanz die beobachtete Vorratsabnahme massgebend. Die Jahresbilanz und der lokale Vorrat berücksichtigen nur die Differenz zur bereits gebuchten Menge. Eine spätere lokale Buchung hat Vorrang. Beim Update wird die letzte Markierung anhand des noch vorhandenen Verlaufs geprüft. Wiederholte Abfragen buchen sie nicht erneut. Archivwerte bleiben unverändert.
+
+Die Schätzung der Reichweite folgt dem Prinzip des [Referenzprojekts](https://github.com/Micka41/bwt-aqa-perla-ble). Aus den erkannten Regenerationen je Tag und der Dosis pro voller Regeneration ergibt sich der geschätzte Tagesbedarf. Grundlage sind die E1-Intervalle im begrenzten Zeitfenster. Es werden keine Gerätetage aus dem Langzeitspeicher geladen. Mindestens zwei Tage und ein Start sind erforderlich. Die Schätzung kann bei Teilregenerationen abweichen. Das Nachfülldatum bleibt nach der Initialisierung bis zur nächsten relevanten Änderung stabil.
 
 ### Wie zuverlässig sind die Prognosen?
 
-Ab zwei erkannten Starts zieht das Modul vom mittleren Verbrauch zwischen Starts die Liter seit dem letzten Start ab. Bei 1 472 l im Mittel und 885 l seit dem Start bleiben rechnerisch **587 l**. Bei 211,8 l pro Tag wären das rund **2,8 Tage** ab Ende des letzten Intervalls. Der Zeitpunkt wird auf die nächste volle Stunde aufgerundet. Die Restmenge ist ein Erfahrungswert. Die tatsächliche Harzkapazität und den programmierten Startzeitpunkt liest das Modul nicht aus.
+Ab zwei erkannten Regenerationen zieht das Modul vom mittleren Verbrauch zwischen den Markierungen die Liter ab der letzten Markierung ab. Bei 1 472 l im Mittel und 885 l seit dem Start bleiben rechnerisch **587 l**. Bei 211,8 l pro Tag wären das rund **2,8 Tage** ab Ende des letzten Intervalls. Der Zeitpunkt wird auf die nächste volle Stunde aufgerundet. Die Restmenge ist ein Erfahrungswert. Die tatsächliche Harzkapazität und den programmierten Startzeitpunkt liest das Modul nicht aus.
 
-Während einer markierten Regeneration oder ohne brauchbaren Zyklusmittelwert bleiben beide Prognosen offen. Ist der Mittelwert bereits erreicht, zeigt die Restmenge 0 l. Ohne positive Restmenge oder positiven Tagesverbrauch bleibt der Termin offen. Manuelle Starts, zeitgesteuerte Regenerationen und geänderte Wasserhärte können die Schätzung verschieben. Eine am Display laufende Regeneration wird erst nach der entsprechenden E1-Markierung berücksichtigt.
+Bei gesetztem Bit im letzten Intervall oder ohne brauchbaren Zyklusmittelwert bleiben beide Prognosen offen. Ist der Mittelwert bereits erreicht, zeigt die Restmenge 0 l. Ohne positive Restmenge oder positiven Tagesverbrauch bleibt der Termin offen. Manuelle Starts, zeitgesteuerte Regenerationen und geänderte Wasserhärte können die Schätzung verschieben. Eine am Display laufende Regeneration wird erst nach der entsprechenden E1-Markierung berücksichtigt.
 
 Für den Salzbedarf teilt das Modul die eingestellte volle Dosis durch den mittleren Zyklusverbrauch in m³. Bei 1,98 kg und 1,472 m³ ergeben sich rund 1,345 kg/m³. Der Schätzwert verändert weder den Jahresverbrauch noch den Salzvorrat.
 
 ### Hinweise für InfoCenter
 
-- **FrequentRegen** wird aktiv, wenn der letzte Abstand zwischen zwei Starts weniger als die Hälfte des Medians der vorherigen Abstände beträgt. Mindestens vier Starts sind erforderlich. Ein manueller Start kann den Hinweis auslösen.
+- **FrequentRegen** wird aktiv, wenn der letzte Abstand zwischen zwei Markierungen weniger als die Hälfte des Medians der vorherigen Abstände beträgt. Mindestens vier Markierungen sind erforderlich. Ein manueller Start kann den Hinweis auslösen.
 - **HighNightWater** wird aktiv, wenn von 00 bis 05 Uhr mindestens 20 l und mehr als das Doppelte des Medians der drei bis sieben vorherigen vollständigen Nächte verbraucht wurden. Es zählt die letzte abgeschlossene Nacht in Symcon-Ortszeit. Auch regulärer Verbrauch kann die Warnung auslösen.
 
 Bei zu wenigen Daten bleiben die Warnungen aus. Die Kachel zeigt dann einen Strich. Beide Vergleiche beziehen sich auf das verfügbare Zeitfenster und können sich während des Aufbaus ändern. Für InfoCenter zusätzlich **Offline** und **Updated** prüfen.
@@ -239,7 +249,7 @@ Grundlage ist die [Protokollanalyse von Micka41](https://github.com/Micka41/bwt-
 
 | Byte ab 0 | Inhalt |
 | --- | --- |
-| 0–3 | Salzrohwert in g, bei Firmware 2.x durch vier teilen |
+| 0–3 | Vorratsrohwert, bei Firmware 2.21 durch vier teilen für Gramm |
 | 4–7 | Viertelstunden- und Tagesindex mit je zwei Byte |
 | 8–11 | Dosis in g und Kapazität in kg mit je zwei Byte |
 | 12–14 | Flags, Haupt- und Nebenversion |

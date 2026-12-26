@@ -68,12 +68,12 @@ function handleMessage(raw){
  el('fill').style.setProperty('--tone',d.Low?'#e45a57':pct<40?'#e7ad40':'#15aa9c');
  el('state').textContent=d.Offline?'● Keine Verbindung':d.Alarm?'● Salzalarm':'● '+new Date(d.Updated*1000).toLocaleTimeString('de-CH');
  el('status').textContent=d.Status+' · '+date(d.Updated);
- rows('summary',[['Salz je voller Regeneration',val(d.Dose,'kg')],['Verbrauch im Jahr ≈',val(d.Annual,'kg')]]);
+ rows('summary',[['Solldosis je voller Regeneration',val(d.Dose,'kg')],['Verbrauch im Jahr ≈',val(d.Annual,'kg')]]);
  el('pi').hidden=!d.Pi;
  if(d.Pi) {
   rows('quarters',[
    ['Wasser heute',val(d.WaterToday,'l')],
-   ['Letzte Regeneration ≈',date(d.LastRegenAt)],
+   ['Markiertes Intervall ab ≈',date(d.LastRegenAt)],
    ['Nächste Regeneration ≈',date(d.NextRegenAt)],
    ['Weichwasser verbleibend ≈',val(d.RemainingSoftWater,'l')],
    ['Letztes Intervall',d.QuarterRegen===1?'Regeneration markiert':d.QuarterRegen===0?'Keine Markierung':'–'],
@@ -85,22 +85,22 @@ function handleMessage(raw){
    ['Tagesmittel · bis 30 Tage',val(d.DailyMean,'l')],
    ['Wasser · letztes Intervall',val(d.QuarterWater,'l')],
    ['Wasserzähler',val(d.WaterMeter,'l')],
-   ['Seit Regenerationsbeginn',val(d.WaterSinceCycle,'l')],
+   ['Ab markiertem Intervall',val(d.WaterSinceCycle,'l')],
    ['Zwischen Regenerationen Ø',val(d.CycleAverage,'l')],
    ['Salzverbrauch ≈',val(d.SaltPerM3,'kg/m³')],
    ['Letzte Nacht · 0 bis 5 Uhr',val(d.NightWater,'l')],
    ['Vornächte · Median',val(d.NightMedian,'l')],
    ['Nachtverbrauch',d.NightMedian>=0?(d.HighNightWater?'Erhöht':'Unauffällig'):'–'],
-   ['Letzter Startabstand',d.CycleWindow>=4?(d.FrequentRegen?'Auffällig kurz':'Unauffällig'):'–'],
+   ['Abstand der Markierungen',d.CycleWindow>=4?(d.FrequentRegen?'Auffällig kurz':'Unauffällig'):'–'],
    ['Regenerationen heute',val(d.CyclesToday,'')],
-   ['Starts im Zeitfenster',val(d.CycleWindow,'')],
-   ['Salzabnahme letzter Zyklus',val(d.LastCycleSalt,'kg')],
+   ['Regenerationen im Zeitfenster',val(d.CycleWindow,'')],
+   ['Salzverbrauch letzter Zyklus ≈',val(d.LastCycleSalt,'kg')],
    ['Reichweite ≈',val(d.Weeks,'Wochen')],
    ['Stromunterbrechungen heute',val(d.PowerCutsToday,'')]
   ]);
   el('period').textContent=d.PeriodStatus||'';
  }
- rows('more',[['Gerät',val(d.Salt,'kg')],['Berechnet',val(d.Level,'%')],['Letzte Abnahme',val(d.LastDrop,'kg')],['Letzte Zunahme',val(d.LastRise,'kg')],['Minimum seit Beobachtung',val(d.MinSalt,'kg')],['Rohwert',val(d.RawSalt,'')],['Firmware',d.Firmware||'–'],['Bluetooth',d.RSSI?d.RSSI+' dBm':'–']]);
+ rows('more',[['Gerät',val(d.Salt,'kg')],['Berechnet',val(d.Level,'%')],['Letzte Vorratsabnahme',val(d.LastDrop,'kg')],['Letzte Zunahme',val(d.LastRise,'kg')],['Minimum seit Beobachtung',val(d.MinSalt,'kg')],['Rohwert',val(d.RawSalt,'')],['Firmware',d.Firmware||'–'],['Bluetooth',d.RSSI?d.RSSI+' dBm':'–']]);
  el('saltEvent').textContent=d.SaltEvent||'';
  el('comparison').textContent=d.CycleSalt||'';
  rows('changes',JSON.parse(d.SaltChanges||'[]').reverse().map(r=>[

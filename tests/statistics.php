@@ -41,7 +41,7 @@ verify($values['WaterToday']===48 && $values['WaterYesterday']===96 && $values['
 verify($values['DailyMean']===96.0 && $values['CycleWindow']===4 && $values['CyclesToday']===1);
 verify($values['PowerCutsToday']===2 && !$values['Regenerating']);
 verify($values['WaterSinceCycle']===40 && $values['LastRegenAt']===$noon-40*900);
-verify($values['CycleAverage']===round((2840-96)/3,1) && $values['LastCycleSalt']===-1.0);
+verify($values['CycleAverage']===round((2840-96)/3,1));
 [$days,$end,$key]=PerlaStatistics::forecast($s,5.25,1.98,$noon);
 verify($days===20 && $end===strtotime('2027-01-15'));
 $s['prediction']=$end;
@@ -50,19 +50,70 @@ verify(PerlaStatistics::forecast($s,5.25,1.98,$noon+86400)[1]===$end);
 verify(PerlaStatistics::forecast($s,30,1.98,$noon+86400)[1]!==$end);
 verify(PerlaStatistics::forecast([],5,1.98,$noon)===[-1,0]);
 
-[$values,$s]=frame($s,$noon+900,[0x0805]);
+
+// E3 fällt vor der E1-Markierung. Auch bei mehrfachen Abrufen nur eine Dosis buchen.
+$start=strtotime('2026-12-26 13:54:32');
+$cycleDevice=new TestPiModule();
+$book=new ReflectionMethod(BWTPerla::class,'account');
+$readCycle=function(array $state,int $at,array $words,int $raw) use ($cycleDevice,$book): array {
+    [$result,$state]=frame($state,$at,$words,[],$raw,100,false,
+        min(2880,count($state['samples'] ?? [])+count($words)));
+    $cycleDevice->vars=array_replace($cycleDevice->vars,$result);
+    $book->invoke($cycleDevice,$result,$state);
+    $ledger=json_decode($cycleDevice->attr['Ledger'],true);
+    return [$cycleDevice->vars,$ledger['pi']];
+};
+[$r,$cycle]=$readCycle([],$start+174,[81,30,17],21000);
+[$r,$cycle]=$readCycle($cycle,$start+711,[],19020);
+verify($r['LastDrop']===0.495 && $r['LastCycleSalt']===-1.0 && $r['Salt']===4.755);
+[$r,$cycle]=$readCycle($cycle,$start+846,[],19020);
+[$r,$cycle]=$readCycle($cycle,$start+954,[0x0800|70],19020);
+verify($r['LastCycleSalt']===1.98 && $r['LastDrop']===0.495 && $r['CycleWindow']===1);
+verify($r['WaterSinceCycle']===70 && $r['WaterMeter']===198);
+verify(str_contains($r['CycleSalt'],'21000 → 19020'));
+foreach ([[$start+970,[]],[$start+1854,[0]],[$start+2754,[0]]] as [$at,$words]) {
+    [$r,$cycle]=$readCycle($cycle,$at,$words,19020);
+    verify($r['LastCycleSalt']===1.98 && $r['Local']===3.27 && json_decode($r['Years'],true)['2026']===1.98);
+}
+// Bereits von der vorherigen Version erfasster Fall, auch nach Jahreswechsel.
+$repair=new ReflectionMethod(BWTPerla::class,'matchCycle');
+$existing=['firmware'=>'2.21','dose'=>1980,'used'=>0.495,'years'=>['2026'=>0.495],'local'=>4.755,
+    'changes'=>[['from'=>$start+174,'to'=>$start+711,'raw'=>19020,'before'=>5.25,'delta'=>-0.495]],
+    'pi'=>['lastTime'=>$start,'lastCycleSalt'=>0,'startRaw'=>19020]];
+$fixed=$existing;
+foreach ([1,2] as $_) {
+    $repair->invokeArgs(null,[&$fixed]);
+    verify($fixed['pi']['lastCycleSalt']===1.98 && $fixed['years']['2026']===1.98 && $fixed['local']===3.27);
+}
+$late=$existing;
+$late['log']=[['date'=>date('c',$start+800)]];
+$repair->invokeArgs(null,[&$late]);
+verify($late['local']===4.755 && $late['used']===1.98);
+foreach ([['correction'=>true],['from'=>$start-1900],['to'=>$start-1],['raw'=>7000],['raw'=>20000],['dose'=>0]] as $patch) {
+    $bad=$existing;
+    $bad['changes'][0]=$patch+$bad['changes'][0];
+    $repair->invokeArgs(null,[&$bad]);
+    verify($bad['used']===0.495 && $bad['pi']['lastCycleSalt']===-1.0);
+}
+$ambiguous=$existing;
+$ambiguous['changes'][]=$existing['changes'][0];
+$repair->invokeArgs(null,[&$ambiguous]);
+verify($ambiguous['pi']['lastCycleSalt']===-1.0);
+
+$cycleDevice->attr['Ledger']='{}';
+[$values,$s]=$readCycle($s,$noon+900,[0x0805],21000);
 verify($values['Regenerating'] && $values['WaterMeter']===14 && $values['CyclesToday']===2);
-[$values,$s]=frame($s,$noon+1800,[0x0801],[],19020);
-[$values,$s]=frame($s,$noon+2700,[2],[],19020);
-verify(!$values['Regenerating'] && $values['LastCycleSalt']===0.495 && $values['WaterSinceCycle']===8);
+[$values,$s]=$readCycle($s,$noon+1800,[0x0801],19020);
+[$values,$s]=$readCycle($s,$noon+2700,[2],19020);
+verify(!$values['Regenerating'] && $values['LastCycleSalt']===1.98 && $values['WaterSinceCycle']===8);
 verify($values['CyclesToday']===2 && $values['WaterMeter']===17);
-[$values,$s]=frame($s,$noon+2800,[],[],19020);
+[$values,$s]=$readCycle($s,$noon+2800,[],19020);
 verify($values['WaterMeter']===17 && $values['CyclesToday']===2);
-[$values,$s]=frame($s,$noon+3600,[0x0800],[],19020);
-[$values,$s]=frame($s,$noon+4500,[0],[],7000);
+[$values,$s]=$readCycle($s,$noon+3600,[0x0800],19020);
+[$values,$s]=$readCycle($s,$noon+4500,[0],7000);
 verify($values['LastCycleSalt']===-1.0);
-[$values,$s]=frame($s,$noon+5400,[0x0800],[],7000);
-[$values,$s]=frame($s,$noon+6300,[0],[],21000);
+[$values,$s]=$readCycle($s,$noon+5400,[0x0800],7000);
+[$values,$s]=$readCycle($s,$noon+6300,[0],21000);
 verify($values['LastCycleSalt']===-1.0);
 
 // Verpasste Intervalle nur einmal nachholen. Ein echter Pufferverlust darf den Zähler nicht senken.

@@ -94,4 +94,24 @@ verify(count($objects)===13 && $objects['Salt']===$before['Salt']);
 $upgraded=new SwitchFixture();
 $upgraded->ApplyChanges();
 verify(isset(json_decode($upgraded->attr['Selected'],true)['WaterMeter']));
-echo "Variablenauswahl OK\n";
+// Vor dem Update wurde die Vorratsdifferenz bereits als Verbrauch gebucht.
+$mark=strtotime('2026-12-26 13:54:32');
+$upgraded->vars['Updated']=$mark+954;
+$upgraded->vars['Firmware']='2.21';
+$upgraded->vars['Capacity']=52;
+$upgraded->vars['Dose']=1.98;
+$upgraded->attr['InternalValues']=json_encode(['Firmware'=>'2.21','Capacity'=>52,'Dose'=>1.98]);
+$upgraded->attr['Ledger']=json_encode(['balanceVersion'=>2,'last'=>4.755,'local'=>4.755,'log'=>[],
+    'firmware'=>'2.21','dose'=>1980,'used'=>0.495,'years'=>['2026'=>0.495],'lastDrop'=>0.495,
+    'changes'=>[['to'=>$mark+711,'from'=>$mark+174,'raw'=>19020,'kg'=>4.755,'before'=>5.25,'delta'=>-0.495]],
+    'pi'=>['lastTime'=>$mark,'summary'=>'Abnahme 0.000 kg','lastCycleSalt'=>0]]);
+$upgraded->config=json_encode(array_map(fn($id)=>['Ident'=>$id,'Active'=>true],
+    ['LastCycleSalt','CycleSalt','Local','Years','LastDrop']));
+foreach ([1,2] as $_) {
+    $upgraded->ApplyChanges();
+    verify($upgraded->vars['LastCycleSalt']===1.98 && $upgraded->vars['LastDrop']===0.495);
+    verify(json_decode($upgraded->vars['Years'],true)['2026']===1.98);
+    verify(str_contains($upgraded->vars['CycleSalt'],'21000 → 19020'));
+    verify($upgraded->vars['Local']===3.27);
+}
+echo "Variablenauswahl und Übernahme OK\n";

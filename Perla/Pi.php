@@ -62,14 +62,11 @@ final class PerlaPi
             throw new RuntimeException('BWT-Dienst · Viertelstunden nicht lückenlos');
         }
         $state=$reset ? ['sinceCycle'=>-1,'lastStart'=>-1,'flag'=>null] : $old;
-        unset($state['litres'],$state['count']);
-        $starts=0;
-        $previousFlag=$state['flag'];
+        unset($state['litres'],$state['count'],$state['startRaw'],$state['interrupted']);
         foreach ($words as $i=>$word) {
             if (!is_int($word) || $word<0 || $word>32767) throw new RuntimeException('BWT-Dienst · Ungültige Viertelstunde');
             $flag=(bool)($word & 0x0800);
             if ($flag && $state['flag']===false) {
-                ++$starts;
                 $state['lastStart']=($start+$i)%2880;
                 $state['sinceCycle']=0;
             }
@@ -77,30 +74,6 @@ final class PerlaPi
             $state['lastLitres']=$word & 0x03ff;
             if ($state['sinceCycle']>=0) $state['sinceCycle']+=$state['lastLitres'];
         }
-        // Keine Verbrauchsmessung aus alten E1-Paketen rekonstruieren.
-        $raw=$v['RawSalt'];
-        $before=$old['raw'] ?? null;
-        $change=$before!==null && $before!==$raw;
-        $manual=$change && ($raw>$before || ($raw>0 && $raw%7000===0));
-        $began=$starts>0;
-        if ($began) {
-            $state['startRaw']=!$reset && $starts===1 &&
-                $now-($old['time'] ?? 0)<=1800 ? $before : null;
-            $state['interrupted']=$state['startRaw']===null;
-        }
-        if ($previousFlag===true || $began || $state['flag']===true) {
-            if ($manual || $now-($old['time'] ?? 0)>1800) $state['interrupted']=true;
-            $valid=isset($state['startRaw']) && empty($state['interrupted']) && $state['startRaw']>=$raw;
-            if (!$state['flag']) {
-                $state['lastCycleSalt']=$valid ? ($state['startRaw']-$raw)/4000.0 : -1.0;
-            }
-            $diff=$valid ? ($state['startRaw']-$raw)/4000 : null;
-            $state['summary']=sprintf('E1 · %s · Rohwert %s → %d · %s',
-                $state['flag'] ? 'letztes Intervall markiert' : 'Markierung beendet',
-                $state['startRaw'] ?? 'unbekannt',$raw,
-                $valid ? sprintf('Abnahme %.3f kg, Soll %.3f kg',$diff,$v['Dose']) : 'kein sicherer Vergleich');
-        }
-        $v['LastCycleSalt']=(float)($state['lastCycleSalt'] ?? -1);
         $state['debug']=$reply['status'];
         $state['raw']=$v['RawSalt'];
         $state['head']=$head;
