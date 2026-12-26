@@ -2,7 +2,7 @@
 
 **Version 1.0 · Inbetriebnahme** · [MIT-Lizenz](LICENSE)
 
-Das Modul liest die BWT AQA Perla lokal über einen Raspberry Pi oder einen ESP32 mit ESPHome aus. Beide nutzen den BWT-Dienst auf einem Linux-Rechner. Die Anlage benötigt weder WLAN noch eine Cloud. Der optionale [Ruuvi-Dienst](dietpi/Ruuvi.md) läuft unabhängig davon und verwendet einen separaten MQTT-Server.
+Das Modul liest die BWT AQA Perla lokal über einen Raspberry Pi oder einen ESP32 mit ESPHome aus. Beide nutzen den BWT-Dienst auf einem Linux-Rechner. Die Anlage benötigt weder WLAN noch eine Cloud.
 
 [![Mit PayPal unterstützen](https://img.shields.io/badge/PayPal-Spenden-0070BA?logo=paypal&logoColor=white)](https://paypal.me/mbstern)
 
@@ -257,4 +257,4 @@ Weitere Offline-Tests sind `php tests/statistics.php`, `php tests/lifecycle.php`
 
 Die laufende Entwicklung findet ausschließlich auf `development` statt.
 
-Die Tests für den ESPHome-Adapter und den lokalen Ruuvi-MQTT-Test benötigen `aioesphomeapi==46.35.1` und `paho-mqtt==2.1.0`. Aufrufe mit `python3 tests/esp32.py`, `python3 tests/ruuvi_test.py` und `python3 tests/ruuvi_mqtt.py`. Die MQTT-Prüfung verwendet nur Loopback.
+Die Tests für den ESPHome-Adapter benötigen `aioesphomeapi==46.35.1`. Aufruf mit `python3 tests/esp32.py`.
