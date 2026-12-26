@@ -15,6 +15,14 @@ getent group bluetooth >/dev/null || { echo "Gruppe bluetooth fehlt."; exit 1; }
 if [ -e "$unit" ] && ! grep -q '^# BWT-Perla Symcon$' "$unit"; then
     echo "Vorhandene fremde Unit bleibt unverändert."; exit 1
 fi
+# BlueZ und der Systembus müssen den Benutzer auch über NSS auflösen können.
+account=bwt-perla-ble
+if ! getent passwd "$account" >/dev/null; then
+    useradd --system --user-group --no-create-home --home-dir /nonexistent \
+        --shell /usr/sbin/nologin --groups bluetooth "$account"
+elif [ "$(id -u "$account")" = 0 ] || [ "$(getent passwd "$account" | cut -d: -f7)" != /usr/sbin/nologin ]; then
+    echo "Unerwartetes vorhandenes Konto $account. Abbruch."; exit 1
+fi
 if [ ! -e /etc/bwt-perla.env ]; then
     ( umask 077; "$base/bin/python" -c 'import secrets; print("BWT_TOKEN="+secrets.token_hex(32))' > /etc/bwt-perla.env )
 fi
@@ -29,7 +37,7 @@ After=bluetooth.service network.target
 Wants=bluetooth.service
 
 [Service]
-DynamicUser=yes
+User=bwt-perla-ble
 SupplementaryGroups=bluetooth
 EnvironmentFile=/etc/bwt-perla.env
 ExecStart=/opt/bwt-perla/bin/python -B /opt/bwt-perla/bridge.py
@@ -48,5 +56,20 @@ systemctl enable bwt-perla.service
 systemctl restart bwt-perla.service
 sleep 2
 systemctl is-active --quiet bwt-perla.service || { journalctl -u bwt-perla -n 12 --no-pager; exit 1; }
-echo "BWT Perla aktiv auf Port 8765. Schlüssel privat in Symcon eintragen."
-cut -d= -f2 /etc/bwt-perla.env
+echo "BWT Perla aktiv auf Port 8765. Teste Bluetooth-Suche über den Dienst ..."
+"$base/bin/python" - <<'PY'
+import json
+from pathlib import Path
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError
+
+token = Path("/etc/bwt-perla.env").read_text().strip().split("=", 1)[1]
+req = Request("http://127.0.0.1:8765/v1/scan", data=b"{}",
+              headers={"Authorization": "Bearer " + token})
+try:
+    with urlopen(req, timeout=30) as response:
+        print("Bluetooth-Suche erfolgreich. Gefundene Anlagen:", len(json.load(response)["devices"]))
+except HTTPError as exc:
+    raise SystemExit("Bluetooth-Test fehlgeschlagen: " + json.load(exc)["error"])
+PY
+echo "Zugangsschlüssel für Symcon privat anzeigen mit: cut -d= -f2 /etc/bwt-perla.env"

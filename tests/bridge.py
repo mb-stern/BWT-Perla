@@ -8,6 +8,7 @@ import sys
 import threading
 import types
 import unittest
+from unittest.mock import AsyncMock, patch
 from urllib import request, error
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dietpi"))
@@ -82,6 +83,22 @@ class Bridge(unittest.TestCase):
         self.assertEqual(len(asyncio.run(perla.radio(ADDRESS, 768))["words"]), 2)
         self.assertEqual(Client.calls[-1], "02000604001400")
 
+    def test_idle_and_retry(self):
+        async def schedule():
+            asyncio.get_running_loop().call_later(0.05, ready.set)
+
+        ready = threading.Event()
+        with perla.bluetooth_loop() as loop:
+            asyncio.run_coroutine_threadsafe(schedule(), loop).result(2)
+            self.assertTrue(ready.wait(2))
+            mock = AsyncMock(side_effect=[BrokenPipeError(), {"devices": {}}, BrokenPipeError()])
+            with patch.object(perla, "radio", mock):
+                future = asyncio.run_coroutine_threadsafe(perla.execute(None, None), loop)
+                self.assertEqual(future.result(3), {"devices": {}})
+                with self.assertRaises(BrokenPipeError):
+                    asyncio.run_coroutine_threadsafe(perla.execute(ADDRESS, 770), loop).result(2)
+                self.assertEqual(mock.await_count, 3)
+
     def test_invalid(self):
         Client.packet = b"\x01" + PACKET[1:]
         with self.assertRaises(ValueError):
@@ -102,9 +119,9 @@ class Bridge(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv("PHP_BIN"), "PHP_BIN not set")
     def test_http(self):
-        with asyncio.Runner() as runner, perla.HTTPServer(("127.0.0.1", 8765), perla.Handler) as server:
+        with perla.bluetooth_loop() as loop, perla.HTTPServer(("127.0.0.1", 8765), perla.Handler) as server:
             server.auth = b"Bearer " + b"a" * 64
-            server.runner = runner
+            server.loop = loop
             worker = threading.Thread(target=server.serve_forever, daemon=True)
             worker.start()
             try:

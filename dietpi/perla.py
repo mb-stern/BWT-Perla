@@ -5,6 +5,9 @@ import json
 import os
 import re
 import struct
+import traceback
+import threading
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 SIZE = 2880
@@ -96,6 +99,31 @@ async def radio(address=None, since=None):
                 await client.stop_notify(uuid(1))
 
 
+@contextmanager
+def bluetooth_loop():
+    # Bleak benötigt auch zwischen HTTP-Anfragen einen laufenden Event-Loop.
+    with asyncio.Runner() as runner:
+        loop = runner.get_loop()
+        worker = threading.Thread(target=loop.run_forever, name="bluez", daemon=True)
+        worker.start()
+        try:
+            yield loop
+        finally:
+            loop.call_soon_threadsafe(loop.stop)
+            worker.join()
+
+
+async def execute(address, since):
+    try:
+        return await asyncio.wait_for(radio(address, since), 24)
+    except BrokenPipeError:
+        if address is not None:
+            raise
+        # Nur die Suche einmal wiederholen, keine E2-Anfrage wiederholen.
+        await asyncio.sleep(0.5)
+        return await asyncio.wait_for(radio(), 7)
+
+
 class Handler(BaseHTTPRequestHandler):
     def setup(self):
         self.request.settimeout(5)
@@ -134,10 +162,15 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self.respond(400, {"error": "Ungültige Abfrage"})
         try:
-            data = self.server.runner.run(asyncio.wait_for(radio(addr, since), 24))
+            task = asyncio.run_coroutine_threadsafe(execute(addr, since), self.server.loop)
+            data = task.result()
         except TimeoutError:
             return self.respond(504, {"error": "Bluetooth-Zeitüberschreitung"})
+        except BrokenPipeError:
+            traceback.print_exc()
+            return self.respond(502, {"error": "Bluetooth-Verbindung zu BlueZ abgebrochen. Dienstprotokoll prüfen."})
         except Exception as exc:
+            traceback.print_exc()
             return self.respond(502, {"error": str(exc) or type(exc).__name__})
         self.respond(200, data)
 
@@ -145,9 +178,9 @@ class Handler(BaseHTTPRequestHandler):
 def serve(token, host="0.0.0.0", port=8765):
     if not re.fullmatch("[0-9a-f]{64}", token):
         raise SystemExit("BWT_TOKEN fehlt oder ungültig")
-    # Ein Bluetooth-Auftrag zur Zeit. Bleak bleibt auf derselben Ereignisschleife.
-    with asyncio.Runner() as runner, HTTPServer((host, port), Handler) as server:
-        server.runner = runner
+    # Der Server bearbeitet nur einen Bluetooth-Auftrag gleichzeitig.
+    with bluetooth_loop() as loop, HTTPServer((host, port), Handler) as server:
+        server.loop = loop
         server.auth = ("Bearer " + token).encode()
         server.serve_forever()
 

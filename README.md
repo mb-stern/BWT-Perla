@@ -35,7 +35,7 @@ curl -fsS "$base/install.sh" -o install.sh
 cd /opt/bwt-perla/source && sh install.sh
 ```
 
-Der Installer kopiert den Dienst nach `/opt/bwt-perla/bridge.py`, erzeugt einmalig einen Schlüssel in `/etc/bwt-perla.env` und startet `bwt-perla.service` mit Autostart als dynamischer Benutzer in der Gruppe bluetooth. Der Schlüssel bleibt bei Updates erhalten. Die letzte Zeile enthält den privaten Schlüssel. **Nicht in Screenshots, Chats oder Logs weitergeben.** Der Zugriff erfolgt über unverschlüsseltes HTTP mit Bearer-Schlüssel. Nur im vertrauenswürdigen lokalen Netz verwenden und TCP 8765 nur für den Symcon-Server freigeben. Keine Portweiterleitung ins Internet einrichten.
+Der Installer kopiert den Dienst nach `/opt/bwt-perla/bridge.py`, erzeugt einmalig einen Schlüssel in `/etc/bwt-perla.env` und startet `bwt-perla.service` mit Autostart unter dem eigenen Systemkonto `bwt-perla-ble` ohne Login in der Gruppe bluetooth. Danach wird eine Bluetooth-Suche über die lokale HTTP-Schnittstelle getestet. Der Schlüssel bleibt bei Updates erhalten. Den Schlüssel bei Bedarf mit `cut -d= -f2 /etc/bwt-perla.env` als root privat anzeigen. **Nicht in Screenshots, Chats oder Logs weitergeben.** Der Zugriff erfolgt über unverschlüsseltes HTTP mit Bearer-Schlüssel. Nur im vertrauenswürdigen lokalen Netz verwenden und TCP 8765 nur für den Symcon-Server freigeben. Keine Portweiterleitung ins Internet einrichten.
 
 1. In der bestehenden Instanz unter **Bluetooth-Verbindung** den **Raspberry Pi (DietPi)** auswählen. Die gespeicherte Bluetooth-Adresse und der Salzverlauf bleiben bei derselben Anlage erhalten.
 2. **Pi-Hostname oder IPv4** ohne Protokoll oder Port und den **Pi-Zugangsschlüssel** eintragen.
