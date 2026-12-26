@@ -51,6 +51,14 @@ if (in_array('--mock-http',$argv,true)) {
     verify($instance->vars['Offline']===false && $instance->vars['ObservedWater']===37);
     $instance->Refresh();
     verify($instance->vars['Offline']===false && $instance->vars['ObservedWater']===37);
+    for ($step=3;$step<=8;$step++) {
+        $instance->Refresh();
+        verify(!$instance->vars['Offline'] && $instance->vars['WaterMeter']===37);
+        verify($instance->vars['SampleCount']===min($step*450,2880));
+    }
+    verify($instance->vars['DailyMean']===1.2 && $instance->vars['WaterWeek']>=0);
+    verify(!$instance->vars['Regenerating'] && $instance->vars['CyclesToday']===0);
+    verify($instance->vars['LastRegenAt']===0 && $instance->vars['RefillAt']===0);
     verify(!str_contains($instance->GetVisualizationTile(),str_repeat('a',64)));
     echo "HTTP OK\n";
 }

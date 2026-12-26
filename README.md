@@ -40,24 +40,46 @@ Der Installer kopiert den Dienst nach `/opt/bwt-perla/bridge.py`, erzeugt einmal
 1. In der bestehenden Instanz unter **Bluetooth-Verbindung** den **Raspberry Pi (DietPi)** auswählen. Die gespeicherte Bluetooth-Adresse und der Salzverlauf bleiben bei derselben Anlage erhalten.
 2. **Pi-Hostname oder IPv4** ohne Protokoll oder Port und den **Pi-Zugangsschlüssel** eintragen.
 3. Bei einer neuen Anlage **AQA über Pi suchen** drücken. Ein einzelner Treffer wird vorausgewählt. Bei mehreren Anlagen die passende Adresse auswählen. Eine laufende Bluetooth-Verbindung der BWT-App vorher trennen.
-4. **Übernehmen** und **Jetzt aktualisieren**. Bei 15 Minuten Intervall erfolgt die Abfrage automatisch. Der Betrieb über Shelly bleibt wählbar. Beim Wechsel zurück bleiben die Pi-Variablen erhalten und werden auf unbekannt gesetzt.
+4. **Übernehmen** und **Jetzt aktualisieren**. Bei 15 Minuten Intervall erfolgt die Abfrage automatisch. Der Betrieb über Shelly bleibt wählbar. Beim Wechsel zurück bleiben die Pi-Variablen erhalten. Der Wasserzähler bleibt stehen und die weiteren Pi-Werte werden zurückgesetzt.
 
-### Auswertung
+### Auswertung über Raspberry Pi
 
-Der Pi liest E4, E3 und verfügbare JSON-Merkmale. Er abonniert E1 und sendet nur den Befehl READ_BUFFER an E2, sofern neue Daten vorliegen. Der JSON-Lesezeiger bleibt unverändert. Das Abo endet nach dem Abruf. Die Verbindung wird getrennt. Es gibt keine HTTP-Funktion zum Schreiben von Einstellungen oder zum Starten einer Regeneration.
+**Beim Update zuerst den Pi-Dienst mit dem obigen Installationsblock aktualisieren, danach das Modul aus development.** Die vorhandene Instanz, Bluetooth-Adresse und der Zugangsschlüssel bleiben nutzbar. Ein älterer Dienst liefert nur ein verkürztes Zeitfenster. In diesem Fall erscheint „Pi-Dienst aktualisieren“ in der Instanz. Die Shelly-Verbindung benötigt kein Update auf dem Shelly.
 
-Symcon führt pro Anlage den nächsten Index und die Summen im Attribut Ledger. Beim ersten Abruf werden bis zu neun abgeschlossene Viertelstunden berücksichtigt. Danach folgen nur neue Intervalle. Bei einer Lücke von mehr als 24 Stunden oder mehr als 96 fehlenden Intervallen beginnt ein neuer Beobachtungszeitraum mit höchstens neun Intervallen. Fehlerhafte Daten verschieben den Index nicht. Der Dienst selbst speichert keine Zeitreihen.
+Der Dienst abonniert E1, liest E4 und E3, prüft das Geräteformat und fordert über E2 mit READ_BUFFER abgeschlossene Viertelstunden an. Er liest zusätzlich die verfügbaren JSON-Merkmale 0201, 0401 und 0402. Der JSON-Lesezeiger bleibt unverändert. Die Verbindung wird nach jedem Abruf getrennt. Eine HTTP-Funktion für Einstellungen oder den Start einer Regeneration gibt es nicht.
+
+**Erster Abruf.** Symcon füllt pro Perla ein begrenztes Zeitfenster im Instanzattribut Ledger. Bis zu 2.880 Viertelstunden entsprechen 30 Tagen. Bei vollem Speicher braucht die Initialisierung sieben Abrufe mit je höchstens 450 Datensätzen. Bei aktiviertem Timer startet fünf Sekunden nach einem erfolgreichen Teilabruf der nächste. Bei Intervall 0 löst „Jetzt aktualisieren“ jeweils einen Abruf aus. Der Viertelstundenstatus zeigt den Fortschritt. Bei einem Tageswert ohne ausreichende Daten erscheint ein Strich.
+
+**Laufender Betrieb.** Nach der Initialisierung fordert das Modul nur neue Intervalle an. Ohne Indexänderung erfolgt keine E2-Abfrage. Die Grenze des Ringspeichers wird berücksichtigt. Eine unvollständige E1-Antwort verwirft den Abruf. Die nächste Abfrage setzt am letzten erfolgreichen Stand an. Nach einer längeren Unterbrechung von mehr als 24 Stunden wird das Fenster erneut aufgebaut. Bei Verlust des Anschlusses an den Ring bleibt der Zählerstand erhalten und eine Messlücke wird angezeigt.
+
+**Keine Archivübernahme.** Das Zeitfenster dient nur den Berechnungen. Es gibt keine rückwirkenden Einträge und keine automatischen Änderungen an Archive Control. Für eine Zeitreihe des fortlaufenden Verbrauchs in Symcon bei Bedarf selbst die Variable **Wasserzähler fortlaufend** als Zähler aufzeichnen. Der Startwert basiert auf dem bisherigen Beobachtungsstand oder den letzten maximal neun Viertelstunden. Das Laden älterer Werte vor Beginn der Beobachtung erhöht ihn nicht.
 
 | Ident | Bedeutung |
 |---|---|
-| QuarterWater | Liter im letzten abgeschlossenen Intervall |
-| QuarterRegen | Regenerationsbit 0 oder 1 im letzten abgeschlossenen Intervall |
-| ObservedWater | Summe in Litern im Beobachtungszeitraum |
-| ObservedCycles | Übergänge von 0 auf 1 im Beobachtungszeitraum |
-| CycleQuarter | Ringindex des letzten beobachteten Beginns |
-| WaterSinceCycle | Liter seit Beginn der zuletzt erkannten Regeneration inklusive Startintervall |
+| WaterMeter | Fortlaufender Wasserzähler in Litern je Anlage, auch nach einem Neustart |
+| WaterToday, WaterYesterday | Wasser seit Mitternacht bzw. am vorherigen Kalendertag |
+| WaterWeek | Sieben vollständig abgeschlossene Kalendertage bis einschliesslich gestern |
+| DailyMean | Liter je 24 Stunden für das verfügbare Zeitfenster ab 96 Intervallen |
+| QuarterWater, QuarterRegen | Liter und Regenerationsbit im letzten abgeschlossenen Intervall |
+| Regenerating | Dasselbe Bit als Boolean für InfoCenter. Bei der Überwachung zusätzlich Offline prüfen |
+| CyclesToday, PowerCutsToday | Heute beobachtete Beginnmarkierungen für Regenerationen und Stromausfälle |
+| LastRegenAt, CycleQuarter | Geschätzter Beginn der letzten Regeneration und Index im Ringspeicher |
+| ObservedWater, ObservedCycles | Beobachtete Liter und Starts seit Beginn der regulären Abfrage |
+| CycleWindow | Im aktuell verfügbaren Fenster erkannte Starts |
+| WaterSinceCycle | Liter seit der letzten erkannten Regeneration inklusive Startintervall |
+| CycleAverage | Mittlere Literzahl zwischen zwei Starts, ab zwei erkannten Starts |
+| LastCycleSalt | Beobachtete Salzabnahme rund um die letzte abgeschlossene Markierung in kg |
+| Days, Weeks, RefillAt | Geschätzte Resttage, ganze Wochen und voraussichtlicher Tag des leeren Vorrats |
+| QuarterPhase, DayRollover | Geschätzte Schreibminute im Intervall und Uhrzeit des Gerätetageswechsels |
+| SampleCount, PeriodStatus | Umfang und Zustand des Viertelstundenfensters |
 
-Mehrere aufeinanderfolgende Markierungen zählen als ein Start. Beginnt die erste Messreihe bereits mit einer Markierung, ist der Beginn unbekannt. Der Index liefert keine exakte Uhrzeit. Das zuletzt abgeschlossene Intervall kann vom aktuellen Betriebszustand am Display abweichen. Der Vergleich **CycleSalt** zeigt beim Pi die Rohwerte zu den Abfragen rund um die Markierung. Andere Änderungen in diesem Zeitraum können den Vergleich beeinflussen.
+**Zeitbezug.** Die BWT liefert Indizes ohne Uhrzeit. Anfangs dient die letzte volle Viertelstunde in Symcon als Bezugspunkt. Aus Indexwechseln grenzt das Modul die Schreibphase ein. Bei zu ungenauen Beobachtungen bleibt die Phase unbekannt. Der Wechsel des Geräte-Tagesindex dient nur zur Diagnose. Kalenderwerte folgen der lokalen Symcon-Zeitzone einschliesslich Sommerzeit.
+
+**Regeneration.** Ein Übergang von 0 auf 1 bei Bit 0x0800 zählt als Start. Bleibt das Bit über mehrere Intervalle gesetzt, zählt es einmal. Dasselbe Verfahren gilt für Stromunterbrechungen mit 0x0400. Beginnt das Zeitfenster mitten in einer Markierung, fehlt der Beginn. Der Wert des letzten abgeschlossenen Intervalls kann von der aktuellen Displayanzeige abweichen.
+
+**Salz.** E1 enthält keine Salzmenge. CycleSalt vergleicht die Rohwerte vor und nach der Markierung mit der eingestellten Dosis. Die Abnahme ist eine Differenz aus Statusabfragen, keine physische Messung. Für einen rein historischen Zyklus, bei erkannten Korrekturen, Nachfüllungen oder fehlendem Ausgangswert bleibt der Verbrauch unbekannt. Ein unveränderter Vorrat bei durchgängiger Beobachtung ergibt 0 kg. SaltEvent kennzeichnet eine Zunahme als mögliche Nachfüllung oder Korrektur.
+
+Die Schätzung der Reichweite folgt dem Prinzip des [Referenzprojekts](https://github.com/Micka41/bwt-aqa-perla-ble). Aus den erkannten Starts je Tag und der Dosis pro voller Regeneration ergibt sich der geschätzte Tagesbedarf. Grundlage sind die E1-Intervalle im begrenzten Zeitfenster. Es werden keine Gerätetage aus dem Langzeitspeicher geladen. Mindestens zwei Tage und ein Start sind erforderlich. Die Schätzung kann bei Teilregenerationen abweichen. Das Nachfülldatum bleibt nach der Initialisierung bis zur nächsten relevanten Änderung stabil.
 
 ### Betrieb und Fehlerdiagnose
 
@@ -97,7 +119,7 @@ Zwei Anlagen können denselben Shelly verwenden. Automatische Abrufe über diese
 
 ## Update und Archiv
 
-Der zusätzliche Abruf von Gerätetagen, die Bedienung des Lesezeigers und der Archivimport entfallen. Damit werden Wasserverbrauch, Regenerationen und Stromunterbrechungen aus dem Tagesspeicher sowie die daraus abgeleiteten Auswertungen nicht mehr aktualisiert.
+Die früheren Variablen aus dem Tagesspeicher werden nicht mehr aktualisiert. Die neuen Pi-Werte basieren auf Viertelstunden und haben eigene Identifikatoren.
 
 Bestehende Variablen bleiben im Objektbaum und können veraltete Werte zeigen. Nicht mehr benötigte Variablen wie „Füllstand laut BWT-App“ bei Bedarf nach dem Update manuell entfernen. Vorher Verknüpfungen und Archivdaten prüfen. Das Modul löscht keine Variablen und ändert keine Archivdaten oder Aufzeichnungseinstellungen.
 
@@ -120,7 +142,7 @@ Die folgenden Identifikatoren gehören zu den Variablen unterhalb der Instanz. I
 | RawSalt, SaltChanges, LastDrop, LastRise, MinSalt | E3-Rohwert, Verlauf, letzte Abnahme und Zunahme sowie beobachteter Mindestbestand in kg |
 | Local, History | Lokaler Bestand und JSON-Protokoll der manuellen Buchungen |
 | Annual, Years | Beobachteter Verbrauch im laufenden Kalenderjahr und JSON nach Jahren |
-| Days | Geschätzte Resttage ab 24 Stunden Beobachtung mit messbarem Verbrauch |
+| Days | Beim Shelly ab 24 Stunden mit beobachtetem Verbrauch, beim Pi anhand der Regenerationshäufigkeit |
 | Firmware, Radio, RSSI | Anlagen- und Funkfirmware, letzte gemessene Signalstärke in dBm |
 | DayIndex, QuarterIndex, Details | Ringpufferpositionen und direkt gelesene JSON-Merkmale |
 
@@ -188,5 +210,7 @@ Benötigt werden Scan, ListConnections, Connect, Discover, Read und Disconnect. 
 ## Entwicklung
 
 Der Offline-Test `php tests/test.php` prüft Dekodierung, Buchungen, Kapazitätsgrenze und Verbrauch mit simulierten Symcon-Funktionen. Der optionale Aufruf mit `--live` liest über die Umgebungsvariablen Host und Address eine reale Anlage. Er führt keine Nachfüllbefehle am Gerät aus.
+
+Weitere Offline-Tests sind `php tests/statistics.php`, `php tests/lifecycle.php`, `node tests/tile.js` und `python3 tests/bridge.py`. Mit `PHP_BIN=$(command -v php) python3 tests/bridge.py` prüft der letzte Test auch den HTTP-Zugriff des PHP-Moduls auf einen lokalen Testdienst mit simuliertem Bluetooth und aufgezeichneten Messwerten. Port 8765 muss auf dem Testrechner frei sein.
 
 Die laufende Entwicklung findet ausschließlich auf `development` statt.

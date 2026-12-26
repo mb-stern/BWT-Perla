@@ -9,6 +9,7 @@ class BWTPerla extends IPSModuleStrict
         'Salt'=>['Float','Salzvorrat Gerät'], 'Level'=>['Float','Füllstand berechnet'],
         'RawSalt'=>['Integer','Salzrohwert'],
         'CycleSalt'=>['String','Letzter Hinweis auf Regeneration (geschätzt)'],
+        'SaltEvent'=>['String','Letzte Änderung des Salzvorrats'],
         'SaltChanges'=>['String','Salzverlauf Gerät'],
         'MinSalt'=>['Float','Niedrigster beobachteter Salzvorrat'],
         'LastRise'=>['Float','Letzte Zunahme des Salzvorrats'],
@@ -26,6 +27,24 @@ class BWTPerla extends IPSModuleStrict
     ];
 
     private const PI_FIELDS = [
+        'WaterMeter'=>['Integer','Wasserzähler fortlaufend'],
+        'WaterToday'=>['Integer','Wasser heute'],
+        'WaterYesterday'=>['Integer','Wasser gestern'],
+        'WaterWeek'=>['Integer','Wasser letzte sieben abgeschlossene Tage'],
+        'DailyMean'=>['Float','Tagesmittel Wasser (bis 30 Tage)'],
+        'Regenerating'=>['Boolean','Regeneration im letzten Intervall'],
+        'CyclesToday'=>['Integer','Regenerationen heute'],
+        'PowerCutsToday'=>['Integer','Stromunterbrechungen heute'],
+        'LastRegenAt'=>['Integer','Letzte Regeneration (Beginn geschätzt)'],
+        'LastCycleSalt'=>['Float','Salzabnahme letzte Regeneration'],
+        'CycleAverage'=>['Float','Mittlerer Wasserverbrauch zwischen Regenerationen'],
+        'CycleWindow'=>['Integer','Regenerationsstarts im Zeitfenster'],
+        'Weeks'=>['Integer','Reichweite in Wochen geschätzt'],
+        'RefillAt'=>['Integer','Voraussichtliches Nachfülldatum'],
+        'QuarterPhase'=>['Integer','Schreibzeit innerhalb der Viertelstunde geschätzt'],
+        'DayRollover'=>['String','Tageswechsel der Perla geschätzt'],
+        'SampleCount'=>['Integer','Viertelstunden im Zeitfenster'],
+        'PeriodStatus'=>['String','Viertelstundenstatus'],
         'QuarterRegen'=>['Integer','Regenerationsbit letzte Viertelstunde'],
         'QuarterWater'=>['Integer','Wasser letzte Viertelstunde'],
         'ObservedWater'=>['Integer','Wasser im Beobachtungszeitraum'],
@@ -39,6 +58,11 @@ class BWTPerla extends IPSModuleStrict
 
     // Einheit, Nachkommastellen und Rohwert für fehlende Messungen.
     private const UNITS = [
+        'WaterMeter'=>['l',0,-1], 'WaterToday'=>['l',0,-1], 'WaterYesterday'=>['l',0,-1],
+        'WaterWeek'=>['l',0,-1], 'DailyMean'=>['l',1,-1], 'CyclesToday'=>['',0,-1],
+        'PowerCutsToday'=>['',0,-1], 'LastCycleSalt'=>['kg',3,-1], 'CycleAverage'=>['l',1,-1],
+        'CycleWindow'=>['',0,-1], 'Weeks'=>['Wochen',0,-1], 'QuarterPhase'=>['min',0,-1],
+        'SampleCount'=>['',0,-1],
         'QuarterRegen'=>['',0,-1], 'QuarterWater'=>['l',0,-1],
         'ObservedWater'=>['l',0,-1], 'ObservedCycles'=>['',0,-1],
         'CycleQuarter'=>['',0,-1], 'WaterSinceCycle'=>['l',0,-1],
@@ -56,7 +80,7 @@ class BWTPerla extends IPSModuleStrict
 
     private static function presentation(string $id,bool $known=true): array
     {
-        if ($id==='Updated') {
+        if (in_array($id,['Updated','RefillAt','LastRegenAt'],true)) {
             if (!$known) return [
                 'PRESENTATION'=>VARIABLE_PRESENTATION_VALUE_PRESENTATION,
                 'INTERVALS_ACTIVE'=>true,
@@ -109,7 +133,9 @@ class BWTPerla extends IPSModuleStrict
         parent::ApplyChanges();
         $pos=0;
         foreach ($this->fields() as $id=>[$type,$name]) {
+            $new=isset(self::PI_FIELDS[$id]) && @IPS_GetObjectIDByIdent($id,$this->InstanceID)===false;
             $this->{'RegisterVariable'.$type}($id,$name,self::presentation($id),++$pos);
+            if ($new) $this->SetValue($id,self::emptyValue($id,$type));
             $variable=$this->GetIDForIdent($id);
             // Nur frühere Standardnamen anpassen. Eigene Namen bleiben erhalten.
             $unit=$id==='Years' ? 'kg' : (self::UNITS[$id][0] ?? '');
@@ -119,8 +145,11 @@ class BWTPerla extends IPSModuleStrict
             }
         }
         if ($this->ReadAttributeInteger('LastTransport')!==$this->ReadPropertyInteger('Transport')) {
-            foreach (self::PI_FIELDS as $id=>$_) {
-                if ($this->usePi() || @IPS_GetObjectIDByIdent($id,$this->InstanceID)!==false) $this->SetValue($id,-1);
+            foreach (self::PI_FIELDS as $id=>[$type]) {
+                if ($id==='WaterMeter') continue;
+                if ($this->usePi() || @IPS_GetObjectIDByIdent($id,$this->InstanceID)!==false) {
+                    $this->SetValue($id,self::emptyValue($id,$type));
+                }
             }
             $this->WriteAttributeInteger('LastTransport',$this->ReadPropertyInteger('Transport'));
             $this->SetValue('Status','Übertragungsweg gewechselt · Abruf ausstehend');
@@ -136,13 +165,16 @@ class BWTPerla extends IPSModuleStrict
                 $this->WriteAttributeString('Device',$addr);
             }
             foreach ($this->fields() as $id=>[$type]) {
-                $this->SetValue($id,match($type){'String'=>'','Boolean'=>false,'Float'=>-1.0,default=>-1});
+                $this->SetValue($id,self::emptyValue($id,$type));
             }
             foreach (['Updated','RSSI'] as $id) $this->SetValue($id,0);
             $this->SetValue('Offline',true);
             $this->SetValue('Status','Noch keine Messung');
         }
         if (!$this->GetValue('Updated')) $this->dateView('Updated',false);
+        if ($this->usePi()) {
+            foreach (['RefillAt','LastRegenAt'] as $id) $this->dateView($id,$this->GetValue($id)>0);
+        }
         $ready=$addr!=='' && ($this->usePi()
             ? trim($this->ReadPropertyString('PiHost'))!=='' && trim($this->ReadPropertyString('PiToken'))!==''
             : $this->ReadPropertyInteger('Shelly') || $this->ReadPropertyString('Host')!=='');
@@ -156,10 +188,23 @@ class BWTPerla extends IPSModuleStrict
         $this->publish();
     }
 
+    private static function emptyValue(string $id,string $type): mixed
+    {
+        if (in_array($id,['LastRegenAt','RefillAt','WaterMeter'],true)) return 0;
+        return match($type){'String'=>'','Boolean'=>false,'Float'=>-1.0,default=>-1};
+    }
+
+    private function setDate(string $id,int $stamp): void
+    {
+        if (($this->GetValue($id)>0)!==($stamp>0)) $this->dateView($id,$stamp>0);
+        $this->SetValue($id,$stamp);
+    }
+
     private function dateView(string $id,bool $known): void
     {
-        $position=array_search($id,array_keys(self::FIELDS),true)+1;
-        $this->RegisterVariableInteger($id,self::FIELDS[$id][1],self::presentation($id,$known),$position);
+        $fields=$this->fields();
+        $position=array_search($id,array_keys($fields),true)+1;
+        $this->RegisterVariableInteger($id,$fields[$id][1],self::presentation($id,$known),$position);
     }
 
     private function address(): string { return strtolower(trim($this->ReadPropertyString('Address'))); }
@@ -490,7 +535,10 @@ class BWTPerla extends IPSModuleStrict
                 $a['hint']=sprintf('Mögliche Regeneration · %s bis %s · Rohwert %d → %d',
                     date('d.m.Y H:i',$a['sample']),date('d.m.Y H:i',$now),$a['raw'],$v['RawSalt']);
             }
-            if (($change['delta'] ?? 0)>0) $a['lastRise']=$change['delta'];
+            if (($change['delta'] ?? 0)>0) {
+                $a['lastRise']=$change['delta'];
+                $change['possibleRefill']=true;
+            }
             $a['changes'][]=$change;
             $a['changes']=array_slice($a['changes'],-100);
             $a['raw']=$v['RawSalt'];
@@ -520,13 +568,33 @@ class BWTPerla extends IPSModuleStrict
         $this->SetValue('MinSalt',(float)($a['minSalt'] ?? -1));
         $this->SetValue('LastRise',(float)($a['lastRise'] ?? -1));
         $this->SetValue('LastDrop',(float)($a['lastDrop'] ?? -1));
+        $event='Noch keine Änderung beobachtet';
+        foreach (array_reverse($a['changes'] ?? []) as $row) {
+            if (empty($row['delta'])) continue;
+            $action=$row['delta']>0 ? 'Nachfüllung oder Korrektur' : (!empty($row['correction']) ? 'Korrektur' : 'Abnahme');
+            $event=sprintf('%s · %s · %+.3f kg',date('d.m.Y H:i',$row['to']),$action,$row['delta']);
+            break;
+        }
+        $this->SetValue('SaltEvent',$event);
         $this->SetValue('SaltChanges',json_encode($a['changes'] ?? [],JSON_THROW_ON_ERROR));
         $this->SetValue('Annual',(float)($a['years'][date('Y')] ?? 0));
         $this->SetValue('Years',json_encode($a['years'],JSON_THROW_ON_ERROR));
         $local=$this->ReadPropertyBoolean('Manage');
         $kg=$local ? $a['local'] : $a['last'];
         $days=$kg<=0 ? 0 : -1;
-        if ($a['used']>0 && time()-$a['start']>=86400) {
+        if ($this->usePi()) {
+            $pi=$a['pi'] ?? [];
+            $forecast=PerlaStatistics::forecast($pi,(float)$kg,(float)$this->GetValue('Dose'),time());
+            [$days,$end]=$forecast;
+            if (!empty($pi['more'])) $forecast[2]=null;
+            $this->SetValue('Weeks',$days<0 ? -1 : intdiv($days,7));
+            $this->setDate('RefillAt',$end);
+            if ($pi && (($pi['prediction'] ?? null)!==$end || ($pi['predictionKey'] ?? null)!==($forecast[2] ?? null))) {
+                $a['pi']['prediction']=$end;
+                $a['pi']['predictionKey']=$forecast[2] ?? null;
+                $this->WriteAttributeString('Ledger',json_encode($a,JSON_THROW_ON_ERROR));
+            }
+        } elseif ($a['used']>0 && time()-$a['start']>=86400) {
             $days=(int)floor($kg*(time()-$a['start'])/86400/$a['used']);
         }
         $this->SetValue('Days',$days);
@@ -561,14 +629,21 @@ class BWTPerla extends IPSModuleStrict
                 $v=$c->read($addr);
             }
             if ($addr!==$this->address() || $pi!==$this->usePi()) throw new RuntimeException('Gerät gewechselt');
-            foreach ($v as $id=>$value) $this->SetValue($id,$value);
+            foreach ($v as $id=>$value) {
+                if ($id==='LastRegenAt') $this->setDate($id,$value);
+                else $this->SetValue($id,$value);
+            }
+            if ($pi) $this->SendDebug('E3',$quarters['debug'] ?? '',0);
             $this->account($v,$quarters);
             if (!$this->GetValue('Updated')) $this->dateView('Updated',true);
             $this->SetValue('Updated',time());
             $this->SetValue('Offline',false);
-            $this->SetValue('Status',($pi ? 'Raspberry Pi' : 'Shelly').' · Abfrage erfolgreich · BLE getrennt');
+            $this->SetValue('Status',($pi ? 'Raspberry Pi' : 'Shelly').' · Abfrage erfolgreich · BLE getrennt'.
+                ($pi ? ' · '.$v['PeriodStatus'] : ''));
             $this->WriteAttributeInteger('Failures',0);
-            $this->SetTimerInterval('Poll',$this->interval());
+            $next=$this->interval();
+            if ($next && !empty($quarters['more'])) $next=5000;
+            $this->SetTimerInterval('Poll',$next);
         } catch (Throwable $e) {
             $this->SetValue('Offline',true);
             $this->SetValue('Status',$e->getMessage());

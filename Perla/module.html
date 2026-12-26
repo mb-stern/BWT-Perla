@@ -27,7 +27,11 @@ footer{flex-wrap:wrap;margin:12px 0}summary{padding:8px 0}
 <section><div id="tank"><div id="fill"></div></div>
 <div><small id="source"></small><strong id="pct"></strong><div id="kg"></div><small id="days"></small></div></section>
 <div id="summary"></div>
-<div id="quarters" hidden></div>
+<div id="pi" hidden>
+<div id="quarters"></div>
+<details><summary>Wasser und Regeneration</summary>
+<div id="statistics"></div><small id="period"></small>
+</details></div>
 <footer><button id="refresh">↻ Aktualisieren</button><button hidden id="refill">+ Salz nachfüllen</button></footer>
 <div id="panel" hidden>
 <select id="mode"><option>10 kg</option><option>20 kg</option><option>25 kg</option><option>Individuell</option><option>Voll</option><option>Korrigieren</option></select>
@@ -36,7 +40,7 @@ footer{flex-wrap:wrap;margin:12px 0}summary{padding:8px 0}
 <div id="confirm" hidden><p id="question"></p><button id="yes">Lokal buchen</button> <button id="no">Abbrechen</button></div>
 </div>
 <details><summary>Details und Protokoll</summary><div id="status"></div><div id="more"></div><div id="history"></div></details>
-<details><summary>Salzverlauf der BWT</summary><small id="comparison"></small><div id="changes"></div></details>
+<details><summary>Salzverlauf der BWT</summary><p id="saltEvent"></p><small id="comparison"></small><div id="changes"></div></details>
 </main>
 <script>
 const el=id=>document.getElementById(id), fmt=n=>n.toLocaleString('de-CH',{maximumFractionDigits:3});
@@ -65,20 +69,37 @@ function handleMessage(raw){
  el('state').textContent=d.Offline?'● Keine Verbindung':d.Alarm?'● Salzalarm':'● '+new Date(d.Updated*1000).toLocaleTimeString('de-CH');
  el('status').textContent=d.Status+' · '+date(d.Updated);
  rows('summary',[['Salz je voller Regeneration',val(d.Dose,'kg')],['Verbrauch im Jahr ≈',val(d.Annual,'kg')]]);
- el('quarters').hidden=!d.Pi;
- if(d.Pi) rows('quarters',[
-  ['Wasser · letztes Intervall',val(d.QuarterWater,'l')],
-  ['Regeneration · letztes Intervall',d.QuarterRegen===1?'Ja':d.QuarterRegen===0?'Nein':'–'],
-  ['Beobachtete Starts',val(d.ObservedCycles,'')],
-  ['Wasser im Beobachtungszeitraum',val(d.ObservedWater,'l')],
-  ['Wasser seit Regenerationsbeginn',val(d.WaterSinceCycle,'l')]
- ]);
+ el('pi').hidden=!d.Pi;
+ if(d.Pi) {
+  rows('quarters',[
+   ['Wasser heute',val(d.WaterToday,'l')],
+   ['Letzte Regeneration ≈',date(d.LastRegenAt)],
+   ['Letztes Intervall',d.QuarterRegen===1?'Regeneration markiert':d.QuarterRegen===0?'Keine Markierung':'–'],
+   ['Nachfüllen ≈',d.RefillAt>0?new Date(d.RefillAt*1000).toLocaleDateString('de-CH'):'–']
+  ]);
+  rows('statistics',[
+   ['Wasser gestern',val(d.WaterYesterday,'l')],
+   ['7 Tage bis gestern',val(d.WaterWeek,'l')],
+   ['Tagesmittel · bis 30 Tage',val(d.DailyMean,'l')],
+   ['Wasser · letztes Intervall',val(d.QuarterWater,'l')],
+   ['Wasserzähler',val(d.WaterMeter,'l')],
+   ['Seit Regenerationsbeginn',val(d.WaterSinceCycle,'l')],
+   ['Zwischen Regenerationen Ø',val(d.CycleAverage,'l')],
+   ['Regenerationen heute',val(d.CyclesToday,'')],
+   ['Starts im Zeitfenster',val(d.CycleWindow,'')],
+   ['Salzabnahme letzter Zyklus',val(d.LastCycleSalt,'kg')],
+   ['Reichweite ≈',val(d.Weeks,'Wochen')],
+   ['Stromunterbrechungen heute',val(d.PowerCutsToday,'')]
+  ]);
+  el('period').textContent=d.PeriodStatus||'';
+ }
  rows('more',[['Gerät',val(d.Salt,'kg')],['Berechnet',val(d.Level,'%')],['Letzte Abnahme',val(d.LastDrop,'kg')],['Letzte Zunahme',val(d.LastRise,'kg')],['Minimum seit Beobachtung',val(d.MinSalt,'kg')],['Rohwert',val(d.RawSalt,'')],['Firmware',d.Firmware||'–'],['Bluetooth',d.RSSI?d.RSSI+' dBm':'–']]);
+ el('saltEvent').textContent=d.SaltEvent||'';
  el('comparison').textContent=d.CycleSalt||'';
  rows('changes',JSON.parse(d.SaltChanges||'[]').reverse().map(r=>[
     (r.from?date(r.from)+' – ':'')+date(r.to),
     (r.before!=null?fmt(r.before)+' → ':'')+fmt(r.kg)+' kg'+
-    (r.correction?' · Korrektur, kein Verbrauch':r.possibleCycle?' · mögliche Regeneration':r.delta!=null?' ('+(r.delta>0?'+':'')+fmt(r.delta)+' kg)':' · Start')
+    (r.correction?' · Korrektur, kein Verbrauch':r.possibleRefill?' · Nachfüllung oder Korrektur (+'+fmt(r.delta)+' kg)':r.possibleCycle?' · mögliche Regeneration':r.delta!=null?' ('+(r.delta>0?'+':'')+fmt(r.delta)+' kg)':' · Start')
  ]));
  el('history').textContent=JSON.parse(d.History||'[]').reverse().map(r=>new Date(r.date).toLocaleString('de-CH')+' · '+(r.action==='Correct'?'Korrektur':'Nachfüllung')+' '+fmt(r.kg)+' kg').join('\n');
  el('refill').hidden=!local;if(!local)el('panel').hidden=true;

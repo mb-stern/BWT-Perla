@@ -48,7 +48,27 @@ async def quarters(client, queue, start, count):
     return rows
 
 
-async def radio(address=None, since=None):
+async def read_window(client, queue, head, flags, since, depth):
+    # Ältere Werte vor dem bereits gespeicherten Ausschnitt getrennt übertragen.
+    # Für das alte Modul bleiben Format und Umfang der Antwort unverändert.
+    start, count, reset = window(head, since, flags & 2)
+    rows = await quarters(client, queue, start, count)
+    data = {"start": start, "reset": reset, "words": rows}
+    if depth is not None:
+        available = SIZE if flags & 2 else head
+        have = min(available, count + (0 if reset else depth))
+        extra = min(450 - count, available - have)
+        first = (head - have - extra) % SIZE
+        earlier = await quarters(client, queue, first, extra)
+        if extra:
+            check = await client.read_gatt_char(uuid(3))
+            if struct.unpack_from("<H", check, 4)[0] != head:
+                raise ValueError("Viertelstundenwechsel beim Einlesen. Bitte erneut abrufen.")
+        data.update(older=earlier, first=first, available=available)
+    return data
+
+
+async def radio(address=None, since=None, depth=None):
     from bleak import BleakClient, BleakScanner
 
     if address is None:
@@ -85,15 +105,13 @@ async def radio(address=None, since=None):
             raw, head, _, _, capacity, flags, major, minor = struct.unpack_from("<IHHHHBBB", status)
             if (major, minor, capacity) != (2, 21, 52) or raw > 210000:
                 raise ValueError("E2 nur für die geprüfte Perla 2.21 mit 52 kg freigegeben")
-            start, count, reset = window(head, since, flags & 2)
-            rows = await quarters(client, queue, start, count)
+            data = await read_window(client, queue, head, flags, since, depth)
             info = {}
             for key in ("0201", "0401", "0402"):
                 feature = "2724" + key + "-677e-44da-8438-233d35c42735"
                 if client.services.get_characteristic(feature):
                     info[key] = json.loads(await client.read_gatt_char(feature))
-            return {"address": address, "status": status.hex(), "start": start,
-                    "reset": reset, "rssi": signal, "words": rows, "info": info}
+            return dict(data, address=address, status=status.hex(), rssi=signal, info=info)
         finally:
             if client.is_connected:
                 await client.stop_notify(uuid(1))
@@ -113,9 +131,9 @@ def bluetooth_loop():
             worker.join()
 
 
-async def execute(address, since):
+async def execute(address, since, depth=None):
     try:
-        return await asyncio.wait_for(radio(address, since), 24)
+        return await asyncio.wait_for(radio(address, since, depth), 24)
     except BrokenPipeError:
         if address is not None:
             raise
@@ -152,6 +170,9 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(args, dict):
                 raise ValueError
             addr, since = args.get("address"), args.get("since")
+            depth = args.get("depth")
+            if depth is not None and (type(depth) is not int or not 0 <= depth <= SIZE):
+                raise ValueError
             if self.path == "/v1/read":
                 if not isinstance(addr, str) or not MAC.fullmatch(addr):
                     raise ValueError
@@ -162,7 +183,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self.respond(400, {"error": "Ungültige Abfrage"})
         try:
-            task = asyncio.run_coroutine_threadsafe(execute(addr, since), self.server.loop)
+            task = asyncio.run_coroutine_threadsafe(execute(addr, since, depth), self.server.loop)
             data = task.result()
         except TimeoutError:
             return self.respond(504, {"error": "Bluetooth-Zeitüberschreitung"})
