@@ -21,6 +21,13 @@ footer{flex-wrap:wrap;margin:12px 0}summary{padding:8px 0}
 .row span:last-child{text-align:right}
 #panel{padding:8px 0}input{width:6em}option{color:CanvasText;background:Canvas}
 #status,#history{overflow-wrap:anywhere}#history{white-space:pre-line;font-size:.85em}
+#scale{padding:10px 12px;margin-bottom:12px;border-radius:12px;background:#8099ab18}
+#scale table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;margin:8px 0}
+#scale th,#scale td{padding:5px 2px;text-align:left;border-bottom:1px solid #8099ab33}
+#scale td:last-child,#scale th:last-child{text-align:right;font-weight:bold}
+#scale tr:nth-child(even){background:#8099ab12}
+#scale label{display:block;margin:8px 0 4px}
+#scale output{font-weight:bold;margin-left:8px}
 </style>
 <main>
 <header><b>BWT PERLA</b><span id="state"></span></header>
@@ -34,10 +41,21 @@ footer{flex-wrap:wrap;margin:12px 0}summary{padding:8px 0}
 </details></div>
 <footer><button id="refresh">↻ Aktualisieren</button><button hidden id="refill">+ Salz nachfüllen</button></footer>
 <div id="panel" hidden>
+<div id="scale" hidden>
+<b>Perla · 52 kg · Stufen 0–30</b>
+<div>Rest und Sackgewicht zusammenzählen.</div>
+<table><thead><tr><th>Gesamtvorrat</th><th>Stufe ≈</th></tr></thead><tbody id="levels"></tbody></table>
+<label for="total">Eigener Gesamtvorrat in kg</label>
+<input id="total" type="number" min="0" max="52" step="any" placeholder="kg"><output id="setting" for="total" aria-live="polite"></output>
+<p><small>Schätzung mit 1,75 kg je Stufe. Den Wert direkt an der Perla einstellen.</small></p>
+</div>
+<div id="booking" hidden>
+<b>Lokale Salzverwaltung</b><br>
 <select id="mode"><option>10 kg</option><option>20 kg</option><option>25 kg</option><option>Individuell</option><option>Voll</option><option>Korrigieren</option></select>
 <input id="amount" type="number" min="0" step=".001" placeholder="kg" hidden>
 <button id="book">Prüfen</button>
 <div id="confirm" hidden><p id="question"></p><button id="yes">Lokal buchen</button> <button id="no">Abbrechen</button></div>
+</div>
 </div>
 <details><summary>Details und Protokoll</summary><div id="status"></div><div id="more"></div><div id="history"></div></details>
 <details><summary>Salzverlauf der BWT</summary><p id="saltEvent"></p><small id="comparison"></small><div id="changes"></div></details>
@@ -55,6 +73,19 @@ function rows(id,items){
  }));
 }
 function cancel(){el('confirm').hidden=true;pending=null}
+// Casa 22L, Firmware 2.21: Stufe 3 entspricht 5,250 kg im Gerät.
+const levelFor=kg=>Math.min(30,Math.round(kg/1.75));
+for(const kg of [5,10,15,20,25,30,35,40,45,50,52]){
+ const row=document.createElement('tr');
+ for(const value of [kg+' kg',String(levelFor(kg))]){
+  const cell=document.createElement('td');cell.textContent=value;row.append(cell);
+ }
+ el('levels').append(row);
+}
+el('total').oninput=()=>{
+ const kg=el('total').valueAsNumber;
+ el('setting').textContent=!Number.isFinite(kg)?'':kg<0||kg>52?'0 bis 52 kg eingeben':'≈ Stufe '+levelFor(kg);
+};
 function handleMessage(raw){
  const d=typeof raw==='string'?JSON.parse(raw):raw;
  data=d;cancel();
@@ -109,11 +140,18 @@ function handleMessage(raw){
     (r.correction?' · Korrektur, kein Verbrauch':r.possibleRefill?' · Nachfüllung oder Korrektur (+'+fmt(r.delta)+' kg)':r.possibleCycle?' · mögliche Regeneration':r.delta!=null?' ('+(r.delta>0?'+':'')+fmt(r.delta)+' kg)':' · Start')
  ]));
  el('history').textContent=JSON.parse(d.History||'[]').reverse().map(r=>new Date(r.date).toLocaleString('de-CH')+' · '+(r.action==='Correct'?'Korrektur':'Nachfüllung')+' '+fmt(r.kg)+' kg').join('\n');
- el('refill').hidden=!local;if(!local)el('panel').hidden=true;
+ const scale=d.Firmware==='2.21'&&d.Capacity===52;
+ el('scale').hidden=!scale;
+ el('booking').hidden=!local;
+ el('refill').hidden=!local&&!scale;
+ if(!local&&!scale)el('panel').hidden=true;
  el('refresh').disabled=false;el('refresh').textContent='↻ Aktualisieren';
 }
 el('refresh').onclick=()=>{el('refresh').disabled=true;el('refresh').textContent='Lese …';requestAction('Refresh',0)};
-el('refill').onclick=()=>{cancel();el('panel').hidden=!el('panel').hidden};
+el('refill').onclick=()=>{
+ cancel();el('panel').hidden=!el('panel').hidden;
+ el('total').value='';el('setting').textContent='';
+};
 el('mode').onchange=()=>{cancel();el('amount').hidden=![3,5].includes(el('mode').selectedIndex)};
 el('amount').oninput=cancel;el('no').onclick=cancel;
 el('book').onclick=()=>{

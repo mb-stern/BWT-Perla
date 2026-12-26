@@ -10,12 +10,13 @@ function node(){
 const document = {
     getElementById(id){
         assert.ok(page.includes('id="'+id+'"'));
-        return elements[id] ??= node();
+        return elements[id] ??= {...node(),hidden:page.includes('id="'+id+'" hidden'),selectedIndex:0};
     },
     createElement: node
 };
+const actions=[];
 const render = new Function('document','requestAction',code+';return handleMessage;')(
-    document,()=>assert.fail('unexpected action'));
+    document,(...args)=>actions.push(args));
 const data = {Salt:5.25,Level:10.1,Capacity:52,Annual:0,QuarterRegen:1,QuarterWater:9,
     RemainingSoftWater:587,SaltPerM3:1.345,HighNightWater:true,NightMedian:4,WaterToday:37,PowerCutsToday:1,LastDrop:0.495,LastCycleSalt:1.98,WaterMeter:728,WaterSinceCycle:9,
     SaltChanges:JSON.stringify([{to:1798275087,kg:5.25,correction:true}]),Pi:true};
@@ -32,5 +33,37 @@ assert.ok(!JSON.stringify(elements.statistics).includes('Regenerationsbeginn'));
 assert.ok(JSON.stringify(elements.changes).includes('kein Verbrauch'));
 render({...data, Pi:false});
 assert.equal(elements.pi.hidden,true);
-assert.equal(elements.refill.hidden,true);
+const e=elements;
+const sample={...data,Firmware:'2.21',Salt:4.755};
+assert.equal(e.refill.hidden,true);
+render(sample);
+assert.equal(e.refill.hidden,false);
+e.refill.onclick();
+assert.equal(e.panel.hidden,false);
+assert.equal(e.scale.hidden,false);
+assert.equal(e.booking.hidden,true);
+assert.deepEqual(e.levels.children.map(row=>row.children.map(c=>c.textContent)),
+ [[5,3],[10,6],[15,9],[20,11],[25,14],[30,17],[35,20],[40,23],[45,26],[50,29],[52,30]].map(([kg,l])=>[kg+' kg',String(l)]));
+for(const [kg,l] of [[0,0],[5.25,3],[22,13],[24.755,14],[29.755,17],[52,30]]){
+ e.total.valueAsNumber=kg;e.total.oninput();
+ assert.equal(e.setting.textContent,'≈ Stufe '+l);
+}
+for(const kg of [-1,53,NaN]){
+ e.total.valueAsNumber=kg;e.total.oninput();
+ assert.ok(!e.setting.textContent.includes('Stufe'));
+}
+render({...sample,Capacity:30});
+assert.equal(e.scale.hidden,true);
+assert.equal(e.panel.hidden,true);
+render({...sample,Firmware:'2.20'});
+assert.equal(e.refill.hidden,true);
+render({...sample,Manage:true,Local:5});
+assert.equal(e.levels.children.length,11);
+assert.equal(e.booking.hidden,false);
+e.refill.onclick();
+e.mode.selectedIndex=1;e.mode.onchange();e.book.onclick();
+assert.equal(e.confirm.hidden,false);
+assert.deepEqual(actions,[]);
+e.yes.onclick();
+assert.deepEqual(actions,[['Add',20]]);
 console.log('Kachel OK');

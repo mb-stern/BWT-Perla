@@ -240,6 +240,12 @@ Beim Update werden solche Fehlbuchungen im noch vorhandenen Salzverlauf einmalig
 
 Symcon speichert den Rechenstand im Instanzattribut **Ledger**. Dazu gehören der letzte Salzstand, der Beobachtungsbeginn, Verbrauchssummen, der begrenzte Salzverlauf und das lokale Buchungsprotokoll. **Device** und **Saved** trennen die Daten beim Wechsel der Anlage. **Names** speichert Bluetooth-Namen, **Failures** zählt aufeinanderfolgende Kommunikationsfehler.
 
+## Einstellwert beim Nachfüllen
+
+Unter **Salz nachfüllen** zeigt die Kachel auch ohne lokale Salzverwaltung eine Tabelle mit Gesamtvorrat und Einstellstufe. Rest und Sackgewicht selbst addieren. Zwischenwerte lassen sich in **Eigener Gesamtvorrat in kg** eingeben. Die Anzeige löst keine Buchung aus und sendet keine Änderung an die Perla.
+
+Für die getestete Casa 22L (Firmware 2.21, gemeldete Kapazität 52 kg) ergibt Stufe 3 rechnerisch 5,250 kg. Die Kachel nimmt eine lineare Skala mit 1,75 kg je Stufe an und rundet den Gesamtvorrat auf die nächste ganze Stufe von 0 bis 30. Diese Umrechnung ist eine Schätzung. Bei 5 kg Rest und einem Sack mit 20 kg ergibt sich ungefähr Stufe 14. Diesen Gesamtwert an der Anlage selbst einstellen. Die Tabelle erscheint nur bei Firmware 2.21 und 52 kg gemeldeter Kapazität.
+
 ## Lokale Salzverwaltung
 
 Die Option ist standardmäßig aus. Nach Aktivierung übernimmt Symcon beim ersten Abruf den Gerätebestand als Ausgangspunkt. Falls dieser vom tatsächlichen Vorrat abweicht, über **Salz nachfüllen → Korrigieren** den absoluten Bestand in kg setzen. Danach sind 10, 20, 25 kg, eine eigene Menge oder **Voll** wählbar. **Prüfen** zeigt den neuen Bestand. Erst **Lokal buchen** bestätigt die Änderung. Werte oberhalb der Kapazität werden abgelehnt.
