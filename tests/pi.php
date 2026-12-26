@@ -41,6 +41,11 @@ foreach ([true,false] as $pi) {
     $form=json_decode($instance->GetConfigurationForm(),true,32,JSON_THROW_ON_ERROR);
     $controls=array_column($form['elements'],null,'name');
     verify($controls['PiScan']['visible']===$pi && $controls['Discover']['visible']!==$pi);
+    verify(!isset($controls['PiHelp']) && $controls['Transport']['width']==='260px');
+    verify($controls['Transport']['options'][1]===['caption'=>'Raspberry Pi','value'=>1]);
+    verify(!isset($controls['ShellyHelp']) && !isset($controls['ShellyInfo']));
+    verify(!$controls['ShellyAdvanced']['expanded'] && $controls['ShellyAdvanced']['visible']!==$pi);
+    verify($controls['ShellyAdvanced']['items'][0]['name']==='Host');
     verify($controls['PiToken']['type']==='PasswordTextBox');
 }
 if (in_array('--mock-http',$argv,true)) {

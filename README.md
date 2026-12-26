@@ -6,6 +6,20 @@ Das Modul liest eine BWT AQA Perla per Bluetooth über einen Shelly oder einen R
 
 [![Mit PayPal unterstützen](https://img.shields.io/badge/PayPal-Spenden-0070BA?logo=paypal&logoColor=white)](https://paypal.me/mbstern)
 
+## Welche Verbindung passt zu meiner Anlage?
+
+Getestet wurde eine **BWT AQA Perla** mit Bluetooth-Namen **BWT Casa 22L**, Gerätename **PERLA BLUE** und Firmware **2.21**. Ein Treffer bei der Suche allein bestätigt noch keine Protokollkompatibilität. Für andere Geräte und Firmwarestände ist der Funktionsumfang offen.
+
+| Gerät in Bluetooth-Reichweite | Einrichtung in Symcon | Funktionen und Grenzen |
+|---|---|---|
+| Raspberry Pi 3 B+ mit DietPi | [Dienst installieren](#einrichten), **Raspberry Pi** wählen, Host und Schlüssel eintragen | Status, Salzwerte und E1-Viertelstunden mit Wasserstatistik, Regenerationsauswertung und Prognosen. Die Formatprüfung für E2 ist unten beschrieben. |
+| Anderer Pi oder Linux-Rechner mit BLE | Gleicher Dienst und dieselbe Auswahl, sofern Linux, BlueZ, Python und systemd passen | Andere Systeme sind ungetestet. Der Installer setzt eine Debian-kompatible Umgebung voraus. |
+| Shelly mit BLE.Client, getestet mit Pro 1PM | **Shelly** wählen und [Geräte suchen](#installation-und-erster-abruf-mit-shelly). Kein Skript erforderlich. | Status, Salzwerte und lokale Salzverwaltung. Der Shelly-Zugriff im Modul liest keine E1-Viertelstunden. Wasserprognosen und die beiden neuen Warnungen entfallen. |
+| ESP32 mit BLE | Kein direkter Anschluss über einen normalen [ESPHome Bluetooth Proxy](https://esphome.io/components/bluetooth_proxy/) | Eine eigene Firmware müsste die HTTP-Schnittstelle und die GATT-Abfragen des Pi-Dienstes nachbilden. Eine solche Firmware gehört bisher nicht zum Projekt. |
+| WEMOS D1 mini mit ESP8266 | Kein eingebautes Bluetooth | Als alleinige BLE-Verbindung ungeeignet. |
+
+Entscheidend für die Auswahl **Raspberry Pi** ist der Dienst. Symcon sendet HTTP-POST mit Bearer-Schlüssel an `/v1/scan` und `/v1/read` auf Port 8765. Ein kompatibler Ersatz müsste die JSON-Antworten einschliesslich Ringindex, neuen Intervallen und Rückblick wie in [perla.py](dietpi/perla.py) liefern. Die IP-Adresse eines Bluetooth-Proxys allein genügt dafür nicht.
+
 ## Raspberry Pi mit DietPi
 
 Der Pi benötigt Bluetooth LE und Netzwerkkontakt zum Symcon-Server. Beide dürfen an unterschiedlichen Orten stehen. Der kleine Python-Dienst verwendet BlueZ und Bleak. Er läuft unabhängig von Zigbee2MQTT. Er benötigt weder Home Assistant noch einen MQTT-Broker. Nur Symcon löst die Abfrage aus. Ohne Anfrage bleibt Bluetooth für andere Anwendungen frei.
@@ -37,14 +51,14 @@ cd /opt/bwt-perla/source && sh install.sh
 
 Der Installer kopiert den Dienst nach `/opt/bwt-perla/bridge.py`, erzeugt einmalig einen Schlüssel in `/etc/bwt-perla.env` und startet `bwt-perla.service` mit Autostart unter dem eigenen Systemkonto `bwt-perla-ble` ohne Login in der Gruppe bluetooth. Danach wird eine Bluetooth-Suche über die lokale HTTP-Schnittstelle getestet. Der Schlüssel bleibt bei Updates erhalten. Den Schlüssel bei Bedarf mit `cut -d= -f2 /etc/bwt-perla.env` als root privat anzeigen. **Nicht in Screenshots, Chats oder Logs weitergeben.** Der Zugriff erfolgt über unverschlüsseltes HTTP mit Bearer-Schlüssel. Nur im vertrauenswürdigen lokalen Netz verwenden und TCP 8765 nur für den Symcon-Server freigeben. Keine Portweiterleitung ins Internet einrichten.
 
-1. In der bestehenden Instanz unter **Bluetooth-Verbindung** den **Raspberry Pi (DietPi)** auswählen. Die gespeicherte Bluetooth-Adresse und der Salzverlauf bleiben bei derselben Anlage erhalten.
+1. In der bestehenden Instanz unter **Bluetooth-Verbindung** den **Raspberry Pi** auswählen. Die gespeicherte Bluetooth-Adresse und der Salzverlauf bleiben bei derselben Anlage erhalten.
 2. **Pi-Hostname oder IPv4** ohne Protokoll oder Port und den **Pi-Zugangsschlüssel** eintragen.
 3. Bei einer neuen Anlage **AQA über Pi suchen** drücken. Ein einzelner Treffer wird vorausgewählt. Bei mehreren Anlagen die passende Adresse auswählen. Eine laufende Bluetooth-Verbindung der BWT-App vorher trennen.
 4. **Übernehmen** und **Jetzt aktualisieren**. Bei 15 Minuten Intervall erfolgt die Abfrage automatisch. Der Betrieb über Shelly bleibt wählbar. Beim Wechsel zurück bleiben die Pi-Variablen erhalten. Der Wasserzähler bleibt stehen und die weiteren Pi-Werte werden zurückgesetzt.
 
 ### Auswertung über Raspberry Pi
 
-**Beim Update zuerst den Pi-Dienst mit dem obigen Installationsblock aktualisieren, danach das Modul aus development.** Die vorhandene Instanz, Bluetooth-Adresse und der Zugangsschlüssel bleiben nutzbar. Ein älterer Dienst liefert nur ein verkürztes Zeitfenster. In diesem Fall erscheint „Pi-Dienst aktualisieren“ in der Instanz. Die Shelly-Verbindung benötigt kein Update auf dem Shelly.
+**Wenn der Status „Pi-Dienst aktualisieren“ meldet**, den Installationsblock oben erneut ausführen. Zeigt der Dienst bereits das vollständige Zeitfenster an, genügt für die neuen Prognosen ein Modulupdate. Die vorhandene Instanz, Bluetooth-Adresse und der Zugangsschlüssel bleiben nutzbar. Ein älterer Dienst liefert nur ein verkürztes Zeitfenster. In diesem Fall erscheint „Pi-Dienst aktualisieren“ in der Instanz. Die Shelly-Verbindung benötigt kein Update auf dem Shelly.
 
 Der Dienst abonniert E1, liest E4 und E3, prüft das Geräteformat und fordert über E2 mit READ_BUFFER abgeschlossene Viertelstunden an. Er liest zusätzlich die verfügbaren JSON-Merkmale 0201, 0401 und 0402. Der JSON-Lesezeiger bleibt unverändert. Die Verbindung wird nach jedem Abruf getrennt. Eine HTTP-Funktion für Einstellungen oder den Start einer Regeneration gibt es nicht.
 
@@ -68,6 +82,12 @@ Der Dienst abonniert E1, liest E4 und E3, prüft das Geräteformat und fordert �
 | CycleWindow | Im aktuell verfügbaren Fenster erkannte Starts |
 | WaterSinceCycle | Liter seit der letzten erkannten Regeneration inklusive Startintervall |
 | CycleAverage | Mittlere Literzahl zwischen zwei Starts, ab zwei erkannten Starts |
+| RemainingSoftWater | Geschätzte Restmenge in Litern bis zum mittleren Zyklusverbrauch |
+| NextRegenAt | Geschätzter Zeitpunkt der nächsten Regeneration |
+| SaltPerM3 | Rechnerischer Salzbedarf in kg/m³ bei voller Dosis |
+| FrequentRegen | Letzter Abstand zwischen zwei Starts ungewöhnlich kurz |
+| NightWater, NightMedian | Liter der letzten abgeschlossenen Nacht und Median der vorherigen Nächte |
+| HighNightWater | Auffälliger nächtlicher Wasserverbrauch |
 | LastCycleSalt | Beobachtete Salzabnahme rund um die letzte abgeschlossene Markierung in kg |
 | Days, Weeks, RefillAt | Geschätzte Resttage, ganze Wochen und voraussichtlicher Tag des leeren Vorrats |
 | QuarterPhase, DayRollover | Geschätzte Schreibminute im Intervall und Uhrzeit des Gerätetageswechsels |
@@ -80,6 +100,21 @@ Der Dienst abonniert E1, liest E4 und E3, prüft das Geräteformat und fordert �
 **Salz.** E1 enthält keine Salzmenge. CycleSalt vergleicht die Rohwerte vor und nach der Markierung mit der eingestellten Dosis. Die Abnahme ist eine Differenz aus Statusabfragen, keine physische Messung. Für einen rein historischen Zyklus, bei erkannten Korrekturen, Nachfüllungen oder fehlendem Ausgangswert bleibt der Verbrauch unbekannt. Ein unveränderter Vorrat bei durchgängiger Beobachtung ergibt 0 kg. SaltEvent kennzeichnet eine Zunahme als mögliche Nachfüllung oder Korrektur.
 
 Die Schätzung der Reichweite folgt dem Prinzip des [Referenzprojekts](https://github.com/Micka41/bwt-aqa-perla-ble). Aus den erkannten Starts je Tag und der Dosis pro voller Regeneration ergibt sich der geschätzte Tagesbedarf. Grundlage sind die E1-Intervalle im begrenzten Zeitfenster. Es werden keine Gerätetage aus dem Langzeitspeicher geladen. Mindestens zwei Tage und ein Start sind erforderlich. Die Schätzung kann bei Teilregenerationen abweichen. Das Nachfülldatum bleibt nach der Initialisierung bis zur nächsten relevanten Änderung stabil.
+
+### Wie zuverlässig sind die Prognosen?
+
+Ab zwei erkannten Starts zieht das Modul vom mittleren Verbrauch zwischen Starts die Liter seit dem letzten Start ab. Bei 1 472 l im Mittel und 885 l seit dem Start bleiben rechnerisch **587 l**. Bei 211,8 l pro Tag wären das rund **2,8 Tage** ab Ende des letzten Intervalls. Der Zeitpunkt wird auf die nächste volle Stunde aufgerundet. Die Restmenge ist ein Erfahrungswert. Die tatsächliche Harzkapazität und den programmierten Startzeitpunkt liest das Modul nicht aus.
+
+Während einer markierten Regeneration oder ohne brauchbaren Zyklusmittelwert bleiben beide Prognosen offen. Ist der Mittelwert bereits erreicht, zeigt die Restmenge 0 l. Ohne positive Restmenge oder positiven Tagesverbrauch bleibt der Termin offen. Manuelle Starts, zeitgesteuerte Regenerationen und geänderte Wasserhärte können die Schätzung verschieben. Eine am Display laufende Regeneration wird erst nach der entsprechenden E1-Markierung berücksichtigt.
+
+Für den Salzbedarf teilt das Modul die eingestellte volle Dosis durch den mittleren Zyklusverbrauch in m³. Bei 1,98 kg und 1,472 m³ ergeben sich rund 1,345 kg/m³. Der Schätzwert verändert weder den Jahresverbrauch noch den Salzvorrat.
+
+### Hinweise für InfoCenter
+
+- **FrequentRegen** wird aktiv, wenn der letzte Abstand zwischen zwei Starts weniger als die Hälfte des Medians der vorherigen Abstände beträgt. Mindestens vier Starts sind erforderlich. Ein manueller Start kann den Hinweis auslösen.
+- **HighNightWater** wird aktiv, wenn von 00 bis 05 Uhr mindestens 20 l und mehr als das Doppelte des Medians der drei bis sieben vorherigen vollständigen Nächte verbraucht wurden. Es zählt die letzte abgeschlossene Nacht in Symcon-Ortszeit. Auch regulärer Verbrauch kann die Warnung auslösen.
+
+Bei zu wenigen Daten bleiben die Warnungen aus. Die Kachel zeigt dann einen Strich. Beide Vergleiche beziehen sich auf das verfügbare Zeitfenster und können sich während des Aufbaus ändern. Für InfoCenter zusätzlich **Offline** und **Updated** prüfen.
 
 ### Betrieb und Fehlerdiagnose
 
@@ -111,7 +146,7 @@ Zwei Anlagen können denselben Shelly verwenden. Automatische Abrufe über diese
 
 1. In der Symcon-Modulverwaltung die Git-Adresse `https://github.com/mb-stern/BWT-Perla.git` hinzufügen. Für die laufende Entwicklung den Branch `development` auswählen.
 2. Im Objektbaum eine Instanz **BWT Perla** anlegen. Pro Anlage eine Instanz verwenden.
-3. **Geräte suchen** anklicken. Symcon prüft die ermittelten Shelly-Hosts parallel per cURL, bei kurzen Shelly-Namen auch mit der Endung `.local`. Bei einem erreichbaren Shelly mit allen sechs GATT-Methoden startet die Bluetooth-Suche sofort. Bei mehreren Treffern den passenden Shelly wählen. Ein manueller Host unter **Erweitert** hat Vorrang.
+3. **Geräte suchen** anklicken. Symcon prüft die ermittelten Shelly-Hosts parallel per cURL, bei kurzen Shelly-Namen auch mit der Endung `.local`. Bei einem erreichbaren Shelly mit allen sechs GATT-Methoden startet die Bluetooth-Suche sofort. Bei mehreren Treffern den passenden Shelly wählen. Ein Eintrag unter **Manuelle Shelly-Adresse** hat Vorrang. Für die automatische Suche das Feld leeren und erneut **Geräte suchen** drücken. Der Abschnitt bleibt beim Öffnen der Instanz eingeklappt.
 4. Ein eindeutiger AQA-Treffer erscheint direkt mit Namen und Signalstärke. Nur bei mehreren Treffern muss ein Gerät aus der Liste ausgewählt werden. Beim erneuten Suchen die vorgeschlagene Zuordnung vor dem Speichern prüfen.
 5. Ein Scan dauert etwa 3,5 Sekunden. Bei einem leeren Scan oder einer vorübergehenden Störung versucht das Modul es bis zu zweimal erneut. Die Einzelversuche stehen im Debug der Instanz. Bei mehreren Geräten wird nach Signalstärke sortiert. Die endgültige Protokollprüfung folgt beim ersten Abruf.
 6. **Übernehmen**. Der erste automatische Abruf startet nach etwa fünf Sekunden. Danach gilt das Intervall in Minuten (Standard 15, 0 deaktiviert automatische Abrufe und Wiederholungen). **Jetzt aktualisieren** funktioniert auch im manuellen Modus.

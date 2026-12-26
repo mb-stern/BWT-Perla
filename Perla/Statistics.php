@@ -107,6 +107,19 @@ final class PerlaStatistics
         $lastTime=0;
         $since=-1;
         $between=0;
+        $times=[];
+        $night=strtotime('today',$end);
+        if ($end<strtotime('05:00',$night)) $night=strtotime('-1 day',$night);
+        $nights=[];
+        for ($day=$night; $day>=$first && count($nights)<8; $day=strtotime('-1 day',$day)) {
+            $until=strtotime('05:00',$day);
+            $total=0;
+            // Zuordnung nach Intervallbeginn in lokaler Zeit, auch bei Zeitumstellung.
+            for ($j=(int)ceil(($day-$first)/self::STEP); $j<$length && $first+$j*self::STEP<$until; ++$j) {
+                $total+=$samples[$j] & 0x03ff;
+            }
+            $nights[]=$total;
+        }
         foreach ($samples as $i=>$word) {
             $t=$first+$i*self::STEP;
             $amount=$word & 0x03ff;
@@ -120,6 +133,7 @@ final class PerlaStatistics
             $power=(bool)($word & 0x0400);
             if ($active && $last===false) {
                 if ($since>=0) $between+=$since;
+                $times[]=$t;
                 ++$starts;
                 if ($t>=$today) ++$cycles;
                 $lastStart=($s['head']-$length+$i+self::SIZE)%self::SIZE;
@@ -149,12 +163,39 @@ final class PerlaStatistics
         $v['LastRegenAt']=$s['lastTime'] ?? 0;
         $v['CycleAverage']=$starts>1 ? round($between/($starts-1),1) : -1.0;
         $v['CycleWindow']=$starts;
+        self::estimates($v,$times,$nights,$since,$end);
         $v['QuarterPhase']=$s['phase'];
         $v['DayRollover']=$s['rollover'] ?? 'Noch unbekannt';
         $v['SampleCount']=$length;
         $v['PeriodStatus']=$s['legacy'] ? 'Pi-Dienst aktualisieren · verkürzter Zeitraum' :
             ($length.' von '.$available.' Intervallen'.($s['more'] ? ' · Aufbau' : ' · aktuell'));
         if ($s['gap']) $v['PeriodStatus'].=' · Zähler mit Messlücke';
+    }
+
+    private static function median(array $values): float
+    {
+        sort($values,SORT_NUMERIC);
+        $n=count($values);
+        return ($values[intdiv($n-1,2)]+$values[intdiv($n,2)])/2;
+    }
+
+    private static function estimates(array &$v,array $times,array $nights,int $since,int $end): void
+    {
+        $volume=$v['CycleAverage'];
+        $v['SaltPerM3']=$volume>0 && $v['Dose']>0 ? round(1000*$v['Dose']/$volume,3) : -1.0;
+        $left=$volume>0 && $since>=0 && !$v['Regenerating'] ? max(0,(int)round($volume-$since)) : -1;
+        $v['RemainingSoftWater']=$left;
+        $v['NextRegenAt']=$left>0 && $v['DailyMean']>0
+            ? (int)ceil(($end+$left*86400/$v['DailyMean'])/3600)*3600 : 0;
+
+        $gaps=[];
+        for ($i=1; $i<count($times); ++$i) $gaps[]=$times[$i]-$times[$i-1];
+        $latest=array_pop($gaps);
+        $v['FrequentRegen']=count($gaps)>=2 && $latest<self::median($gaps)/2;
+        $v['NightWater']=array_shift($nights) ?? -1;
+        $v['NightMedian']=count($nights)>=3 ? self::median($nights) : -1.0;
+        $v['HighNightWater']=$v['NightMedian']>=0 && $v['NightWater']>=20 &&
+            $v['NightWater']>2*$v['NightMedian'];
     }
 
     public static function forecast(array $s,float $kg,float $dose,int $now): array

@@ -74,6 +74,8 @@ function handleMessage(raw){
   rows('quarters',[
    ['Wasser heute',val(d.WaterToday,'l')],
    ['Letzte Regeneration ≈',date(d.LastRegenAt)],
+   ['Nächste Regeneration ≈',date(d.NextRegenAt)],
+   ['Weichwasser verbleibend ≈',val(d.RemainingSoftWater,'l')],
    ['Letztes Intervall',d.QuarterRegen===1?'Regeneration markiert':d.QuarterRegen===0?'Keine Markierung':'–'],
    ['Nachfüllen ≈',d.RefillAt>0?new Date(d.RefillAt*1000).toLocaleDateString('de-CH'):'–']
   ]);
@@ -85,6 +87,11 @@ function handleMessage(raw){
    ['Wasserzähler',val(d.WaterMeter,'l')],
    ['Seit Regenerationsbeginn',val(d.WaterSinceCycle,'l')],
    ['Zwischen Regenerationen Ø',val(d.CycleAverage,'l')],
+   ['Salzverbrauch ≈',val(d.SaltPerM3,'kg/m³')],
+   ['Letzte Nacht · 0 bis 5 Uhr',val(d.NightWater,'l')],
+   ['Vornächte · Median',val(d.NightMedian,'l')],
+   ['Nachtverbrauch',d.NightMedian>=0?(d.HighNightWater?'Erhöht':'Unauffällig'):'–'],
+   ['Letzter Startabstand',d.CycleWindow>=4?(d.FrequentRegen?'Auffällig kurz':'Unauffällig'):'–'],
    ['Regenerationen heute',val(d.CyclesToday,'')],
    ['Starts im Zeitfenster',val(d.CycleWindow,'')],
    ['Salzabnahme letzter Zyklus',val(d.LastCycleSalt,'kg')],
