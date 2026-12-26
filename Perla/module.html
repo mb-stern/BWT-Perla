@@ -4,23 +4,25 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 *{box-sizing:border-box}
-body{margin:0;color:var(--content-color,inherit);font-size:var(--font-size,1em);background:transparent;line-height:1.45}
-main{padding:12px;overflow:auto;height:100vh}
+body{margin:0;color:var(--content-color,inherit);font-size:var(--font-size,1em);background:transparent;font-family:Poppins,system-ui,sans-serif;font-weight:400;letter-spacing:normal;line-height:1.4}
+main{padding:var(--margin-top,15px) var(--margin-side,15px) var(--margin-bottom,15px);overflow:auto;height:100vh}
 header,section,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
-header{font-size:.85em}header b{letter-spacing:.08em}
+header{flex-wrap:wrap}
+h1{font-size:1.2857em;font-weight:400;line-height:1.4;margin:0}
 section{justify-content:flex-start;gap:1.25em;margin:18px 0}
 #tank{position:relative;border:2px solid color-mix(in srgb,currentColor 35%,transparent);width:28%;max-width:96px;height:124px;border-radius:15px 15px 23px 23px;overflow:hidden;background:#8099ab18}
 #tank:after{content:"";position:absolute;inset:8px auto 6px 6px;width:10px;background:repeating-linear-gradient(transparent 0 10px,currentColor 10px 12px);opacity:.48}
 #fill{position:absolute;bottom:0;width:100%;background:var(--tone);transition:height .5s}
 #fill:before{content:"";position:absolute;top:0;left:0;width:100%;height:100%;background:radial-gradient(#ffffff55 1px,transparent 2px) 0 0/10px 10px}
-strong{font-size:2em;letter-spacing:-.04em;display:block}
+#pct{font-size:2em;font-weight:400;display:block}
+small{font-size:1em}
 small,summary{opacity:.8}button,input,select{color:inherit;background:#8099ab1c;border:1px solid #8099ab66;border-radius:9px;padding:8px;font:inherit;max-width:100%}
 button,summary{cursor:pointer}button:hover{background:#8099ab44}
 footer{flex-wrap:wrap;margin:12px 0}summary{padding:8px 0}
-.row{border-top:1px solid #8099ab33;padding:5px 0;font-size:.88em}
+.row{border-top:1px solid #8099ab33;padding:.55em 0;overflow-wrap:anywhere}
 .row span:last-child{text-align:right}
 #panel{padding:8px 0}input{width:6em}option{color:CanvasText;background:Canvas}
-#status,#history{overflow-wrap:anywhere}#history{white-space:pre-line;font-size:.85em}
+#status,#history{overflow-wrap:anywhere}#history{white-space:pre-line}
 #scale{padding:10px 12px;margin-bottom:12px;border-radius:12px;background:#8099ab18}
 #scale table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;margin:8px 0}
 #scale th,#scale td{padding:5px 2px;text-align:left;border-bottom:1px solid #8099ab33}
@@ -30,7 +32,7 @@ footer{flex-wrap:wrap;margin:12px 0}summary{padding:8px 0}
 #scale output{font-weight:bold;margin-left:8px}
 </style>
 <main>
-<header><b>BWT PERLA</b><span id="state"></span></header>
+<header><h1>BWT Perla</h1><span id="state"></span></header>
 <section><div id="tank"><div id="fill"></div></div>
 <div><small id="source"></small><strong id="pct"></strong><div id="kg"></div><small id="days"></small></div></section>
 <div id="summary"></div>
