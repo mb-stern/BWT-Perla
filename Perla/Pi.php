@@ -5,7 +5,7 @@ require_once __DIR__.'/Statistics.php';
 
 final class PerlaPi
 {
-    public function __construct(private string $host, private string $token, private bool $esp=false)
+    public function __construct(private string $host, private string $token)
     {
         $this->host=trim($host);
         $this->token=trim($token);
@@ -17,7 +17,6 @@ final class PerlaPi
 
     private function request(string $action,array $body): array
     {
-        if ($this->esp) $action='esp32/'.$action;
         $ctx=stream_context_create(['http'=>[
             'method'=>'POST','header'=>"Content-Type: application/json\r\nAuthorization: Bearer $this->token\r\nConnection: close",
             'content'=>json_encode((object)$body,JSON_THROW_ON_ERROR),'timeout'=>29,'follow_location'=>0,'ignore_errors'=>true

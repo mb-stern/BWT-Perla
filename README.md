@@ -2,22 +2,22 @@
 
 **Version 1.0 · Inbetriebnahme** · [MIT-Lizenz](LICENSE)
 
-Das Modul liest die BWT AQA Perla lokal über einen Raspberry Pi oder einen ESP32 mit ESPHome aus. Beide nutzen den BWT-Dienst auf einem Linux-Rechner. Die Anlage benötigt weder WLAN noch eine Cloud.
+Das Modul liest die BWT AQA Perla lokal über einen Raspberry Pi oder einen ESP32 mit ESPHome aus. Symcon spricht den ESP32 direkt an. Nur der Raspberry Pi benötigt den BWT-Dienst. Die Anlage benötigt weder WLAN noch eine Cloud.
 
 [![Mit PayPal unterstützen](https://img.shields.io/badge/PayPal-Spenden-0070BA?logo=paypal&logoColor=white)](https://paypal.me/mbstern)
 
 ## Welcher Bluetooth-Empfänger passt?
 
-Steht ein Raspberry Pi mit Bluetooth LE in der Nähe der Perla, ist **Variante A** der einfachste Weg. Steht der Linux-Rechner ausserhalb der Bluetooth-Reichweite, kann ein **ESP32** neben der Anlage den Funkverkehr übernehmen.
+Steht ein Raspberry Pi mit Bluetooth LE in der Nähe der Perla, ist **Variante A** der einfachste Weg. Ohne zusätzlichen Linux-Rechner empfiehlt sich ein **ESP32** neben der Anlage.
 
-| Variante | Bei der Perla | Auf dem Linux-Rechner | In Symcon auswählen |
+| Variante | Bei der Perla | Verbindung zu Symcon | In Symcon auswählen |
 | --- | --- | --- | --- |
 | [A · Raspberry Pi](#a-raspberry-pi-vorbereiten) | Raspberry Pi mit Bluetooth LE | BWT-Dienst auf demselben Pi | Raspberry Pi |
-| [B · ESP32](#b-esp32-vorbereiten) | ESP32 mit WLAN und Bluetooth LE | BWT-Dienst mit ESPHome-Anbindung | ESP32 (ESPHome) |
+| [B · ESP32](#b-esp32-vorbereiten) | ESP32 mit WLAN und Bluetooth LE | Direkt über ESPHome | ESP32 (ESPHome) |
 
-Richte **eine** der beiden Varianten ein. Installiere anschliessend den [BWT-Dienst](#bwt-dienst-installieren) und [verbinde Symcon](#symcon-einrichten). Beide Wege liefern dieselben Berechnungen. Home Assistant, MQTT und eine Cloud sind für den Betrieb nicht erforderlich. Symcon kann auf einem anderen Rechner laufen.
+Richte **eine** der beiden Varianten ein. [Verbinde anschliessend Symcon](#symcon-einrichten). Beide Wege liefern dieselben Berechnungen. Home Assistant, MQTT und eine Cloud sind für den Betrieb nicht erforderlich. Symcon kann auf einem anderen Rechner laufen.
 
-**Kompatibilität.** Der Empfang mit Raspberry Pi 3 B+, DietPi und einer BWT AQA Perla mit Bluetooth-Namen **BWT Casa 22L**, Gerätename **PERLA BLUE** und Firmware **2.21** wurde an einer realen Anlage geprüft. Der Dienst gibt den E2-Abruf nur für Firmware 2.21 mit 52 kg gemeldeter Kapazität und einem Salzrohwert bis 210000 frei. Ein Treffer bei der Suche allein bestätigt die Kompatibilität noch nicht. Die ESP32-Anbindung wurde mit simulierten Bluetooth-Antworten getestet. Ein Praxistest am ESP32 steht noch aus.
+**Kompatibilität.** Der Empfang mit Raspberry Pi 3 B+, DietPi und einer BWT AQA Perla mit Bluetooth-Namen **BWT Casa 22L**, Gerätename **PERLA BLUE** und Firmware **2.21** wurde an einer realen Anlage geprüft. Das Modul gibt den E2-Abruf nur für Firmware 2.21 mit 52 kg gemeldeter Kapazität und einem Salzrohwert bis 210000 frei. Ein Treffer bei der Suche allein bestätigt die Kompatibilität noch nicht. Die ESP32-Anbindung wurde mit simulierten Bluetooth-Antworten getestet. Ein Praxistest am ESP32 steht noch aus.
 
 ## A Raspberry Pi vorbereiten
 
@@ -48,19 +48,84 @@ bluetoothctl --timeout 20 scan on
 
 Ein möglicher Treffer ist `[NEW] Device … BWT Casa 22L …`. Bei einem bekannten Gerät kann auch `[CHG]` erscheinen. Die Suche dient nur der Funkprüfung. Pairing, eine fest eingetragene Bluetooth-Adresse oder ein dauerhaft laufender Scan sind nicht erforderlich.
 
-Weiter mit [BWT-Dienst installieren](#bwt-dienst-installieren). Den ESP32-Abschnitt überspringen.
+Weiter mit [BWT-Dienst installieren](#bwt-dienst-installieren).
+
+## BWT-Dienst installieren
+
+Nur für Variante A auf dem Raspberry Pi mit systemd als `root` ausführen. Die Befehle setzen DietPi oder ein Debian-basiertes System voraus. Benötigt werden Python ab 3.11 und für den direkten Empfang über den Pi BlueZ ab 5.55.
+
+### Python und Dienstdateien vorbereiten
+
+```sh
+apt update
+apt install -y python3 python3-venv curl ca-certificates
+python3 --version
+```
+
+Bei einer älteren Python-Version zuerst ein geeignetes System bereitstellen. Bei der Erstinstallation die eigene Python-Umgebung anlegen. Eine vorhandene Umgebung unter `/opt/bwt-perla` mit Bleak kann weiterverwendet werden.
+
+```sh
+python3 -m venv /opt/bwt-perla &&
+/opt/bwt-perla/bin/python -m pip install bleak
+```
+
+Für die Erstinstallation und für Dienstupdates beide Dateien gemeinsam aus `development` laden und vor dem Ausführen prüfen.
+
+```sh
+mkdir -p /opt/bwt-perla/source && cd /opt/bwt-perla/source &&
+base=https://raw.githubusercontent.com/mb-stern/BWT-Perla/development/dietpi &&
+curl -fsS "$base/perla.py" -o perla.py &&
+curl -fsS "$base/install.sh" -o install.sh
+```
+
+### Dienst starten und Empfang prüfen
+
+Die BWT-App vorher von der Anlage trennen.
+
+**A · Raspberry Pi mit lokalem Bluetooth**
+
+```sh
+cd /opt/bwt-perla/source && sh install.sh local
+```
+
+Der Installer kopiert den Dienst nach `/opt/bwt-perla/bridge.py`, richtet das Systemkonto `bwt-perla-ble` ein, aktiviert den Autostart und testet die Suche über den gewählten Empfänger. Bei einer erkannten Anlage erscheint `Bluetooth-Suche erfolgreich. Gefundene Anlagen: 1`. Bei `0` war die Suche technisch erfolgreich, aber die Perla wurde nicht empfangen. Abstand verkleinern und andere Bluetooth-Verbindungen zur Perla trennen.
+
+Den vom Installer erzeugten **Zugangsschlüssel des BWT-Dienstes** nur für die Eingabe in Symcon anzeigen. Er bleibt bei Dienstupdates erhalten.
+
+```sh
+cut -d= -f2 /etc/bwt-perla.env
+```
+
+**Zugriff schützen.** Der BWT-Dienst verwendet HTTP mit einem unverschlüsselt übertragenen Bearer-Schlüssel. Nur in einem vertrauenswürdigen Netz betreiben. TCP 8765 vom Symcon-Server zum Dienst zulassen und keinen Port ins Internet weiterleiten. Schlüssel weder veröffentlichen noch in Screenshots zeigen.
+
+Weiter mit [Symcon einrichten](#symcon-einrichten).
 
 ## B ESP32 vorbereiten
 
-**Verbindung** · Symcon → BWT-Dienst auf Linux → Netzwerk → ESP32 → Bluetooth LE → Perla
+**Verbindung** · IP-Symcon → WLAN/LAN über TCP 6053 → ESP32 → Bluetooth LE → Perla
 
-Der ESP32 übernimmt den Bluetooth-Empfang. Der **Linux-Rechner mit BWT-Dienst bleibt erforderlich** und benötigt für diese Variante keinen Bluetooth-Adapter. Er muss die verschlüsselte ESPHome-API des ESP32 über TCP 6053 erreichen. Pro Dienst lässt sich ein Proxy eintragen.
+Der PHP-Client im Modul steuert den [ESPHome Bluetooth Proxy](https://esphome.io/components/bluetooth_proxy/) direkt über die [verschlüsselte Native API](https://esphome.io/components/api/). Ein zusätzlicher Linux-Rechner, der BWT-Dienst und eine Python-Installation im Betrieb entfallen. Das Modul benötigt 64-Bit-PHP mit **Sodium** und ausgehenden TCP-Verbindungen in der **Symcon-Laufzeit**. Ein auf demselben Rechner separat installiertes PHP ist dafür nicht massgeblich. Der Pi-Weg funktioniert weiterhin ohne Sodium in Symcon.
 
-**Brauche ich zusätzlich einen Raspberry Pi?** Nein. Auch im [Referenzprojekt](https://github.com/Micka41/bwt-aqa-perla-ble#esphome-bluetooth-proxy) dient der ESP32 als Bluetooth-Proxy. Dort steuert Home Assistant die Abfragen. Hier übernimmt das der BWT-Dienst. Läuft Symcon auf einem geeigneten Linux-System mit systemd und Python ab 3.11, kann der Dienst auf demselben Rechner laufen. Der ESP32 allein reicht mit dieser Firmware nicht aus.
+**Vor dem Kauf prüfen.** In der Instanz vorübergehend **ESP32 (ESPHome)** auswählen, ohne die Änderung zu übernehmen. Fehlt die benötigte PHP-Unterstützung, erscheint ein Hinweis im Formular. Anschliessend wieder Raspberry Pi wählen oder die Änderung verwerfen. Dieser Test prüft die PHP-Voraussetzungen, die Funkverbindung lässt sich erst mit dem ESP32 testen.
 
-### ESPHome auf dem ESP32 einrichten
+### Welchen ESP32 kaufen?
 
-Das Beispiel verwendet ein klassisches **ESP32-DevKit mit ESP32-WROOM-32**, ein USB-Datenkabel und ein 2,4-GHz-WLAN. Ein WEMOS D1 mini mit ESP8266 hat kein Bluetooth LE. Bei einem anderen Board die [ESP32-Variante](https://esphome.io/components/esp32/) und die BLE-Unterstützung prüfen.
+| Empfehlung | Was wird benötigt? | Firmware |
+| --- | --- | --- |
+| **[M5Stack ATOM Lite ESP32](https://www.digitec.ch/de/s1/product/m5stack-atom-lite-esp32-entwicklungsboard-kit-13520491)** | Kompaktes Gerät mit Gehäuse, USB-C-Datenkabel, USB-Stromversorgung und 2,4-GHz-WLAN. Erste Wahl für einen eigenen Proxy neben der Perla. | [Offizielle Konfiguration für ATOM Lite](https://github.com/esphome/bluetooth-proxies/blob/main/m5stack/m5stack-atom-lite.yaml) |
+| **ESP32-DevKit mit ESP32-WROOM-32** | Alternative als offene Platine. Je nach Board passendes USB-Datenkabel, Stromversorgung und Gehäuse einplanen. | [Offizielle Konfiguration für Generic ESP32](https://github.com/esphome/bluetooth-proxies/blob/main/esp32-generic/esp32-generic.yaml) |
+
+Beide sind Vorschläge auf Basis der verfügbaren ESPHome-Konfigurationen. Der reale Test mit der Perla steht noch aus. Ein WEMOS D1 mini mit ESP8266 hat kein Bluetooth LE. Bei anderen Boards die [ESP32-Variante](https://esphome.io/components/esp32/) prüfen.
+
+### Fertige Proxy-Firmware
+
+Eine eigene BWT-Firmware ist nicht erforderlich. Auf der Seite [ESPHome Ready-Made Projects · Bluetooth](https://esphome.io/projects/?type=bluetooth) gibt es fertige Projekte. Mit einem USB-Datenkabel in einem Browser mit Web Serial (z. B. Chrome oder Edge) das zum Board passende Bluetooth-Proxy-Projekt auswählen, die Firmware installieren und WLAN einrichten. Das Flashen ersetzt die vorhandene Firmware.
+
+**Vor der ersten Abfrage den API-Schlüssel prüfen.** Die Standardprojekte enthalten nicht zwingend einen persönlichen API-Schlüssel. Ist die API bereits verschlüsselt und der Schlüssel bekannt, direkt mit [Symcon einrichten](#symcon-einrichten) fortfahren. Andernfalls die folgende Konfiguration mit eigenem Schlüssel verwenden. Das Modul akzeptiert ausschliesslich verschlüsselte Verbindungen. Auf einem bereits in Home Assistant verwendeten Proxy kann die Symcon-Abfrage das bestehende Bluetooth-Abonnement verdrängen. Für die Perla möglichst einen eigenen Proxy verwenden.
+
+### ESPHome mit eigenem Schlüssel einrichten
+
+Das Beispiel gilt für die beiden oben genannten klassischen ESP32-Boards. Bei bestehender Konfiguration die Datei zuerst sichern. WLAN, API und Bluetooth-Abschnitte zusammenführen und den vorhandenen Schlüssel beibehalten. Bei einem neuen Gerät kann dieses Beispiel direkt anstelle der vorgefertigten Firmware verwendet werden.
 
 1. Auf dem Computer für die USB-Installation die [ESPHome-Kommandozeile](https://esphome.io/guides/getting_started_command_line/) einrichten oder den ESPHome Device Builder verwenden. Für einen bereits genutzten ESP32 zuerst die vorhandene Konfiguration sichern und die Abschnitte zusammenführen. Das Flashen ersetzt die bisherige Firmware.
 2. Einen eigenen [ESPHome-API-Schlüssel](https://esphome.io/components/api/) erzeugen. Der folgende Befehl gibt 32 zufällige Bytes in Base64 aus. Bei vorhandener API-Verschlüsselung den bisherigen Schlüssel weiterverwenden.
@@ -115,113 +180,43 @@ esphome config bwt-proxy.yaml
 esphome run bwt-proxy.yaml
 ```
 
-6. Im seriellen Protokoll die WLAN-Verbindung und die IP-Adresse prüfen. Nach erfolgreichem Start die Logausgabe mit `Strg+C` beenden. Den ESP32 neben der Perla mit Strom versorgen und für stabilen WLAN-Empfang sorgen. Die Adresse im Router reservieren oder einen vom Linux-Rechner auflösbaren Hostnamen verwenden.
-
-### Proxy im BWT-Dienst hinterlegen
-
-Ab hier auf dem **Linux-Rechner** als `root` arbeiten. Die Datei mit einem Editor öffnen. Bei Bedarf `nano` vorab installieren.
-
-```sh
-touch /etc/bwt-esp32.env
-chmod 600 /etc/bwt-esp32.env
-nano /etc/bwt-esp32.env
-```
-
-Die Adresse des ESP32 und **denselben Schlüssel** wie bei `bwt_api_key` eintragen. Die Beispieladresse ersetzen. In dieser Datei den Wert ohne Anführungszeichen eintragen.
-
-```ini
-BWT_ESP_HOST=bwt-proxy.local
-BWT_ESP_KEY=EIGENER-BASE64-SCHLUESSEL
-```
-
-Mit `Strg+O`, Eingabetaste und `Strg+X` speichern und schliessen. Falls `.local` nicht aufgelöst wird, die IPv4-Adresse des ESP32 einsetzen. Nach späteren Änderungen an der Datei `systemctl restart bwt-perla` ausführen.
-
-## BWT-Dienst installieren
-
-Für **beide Varianten** auf dem Linux-Rechner mit systemd als `root` ausführen. Bei Variante A ist das der Raspberry Pi. Die Befehle setzen DietPi oder ein Debian-basiertes System voraus. Benötigt werden Python ab 3.11 und für den direkten Empfang über den Pi BlueZ ab 5.55.
-
-### Python und Dienstdateien vorbereiten
-
-```sh
-apt update
-apt install -y python3 python3-venv curl ca-certificates
-python3 --version
-```
-
-Bei einer älteren Python-Version zuerst ein geeignetes System bereitstellen. Bei der Erstinstallation die eigene Python-Umgebung anlegen. Eine vorhandene Umgebung unter `/opt/bwt-perla` mit Bleak kann weiterverwendet werden. Das Installationsskript prüft Bleak auch im ESP32-Modus.
-
-```sh
-python3 -m venv /opt/bwt-perla &&
-/opt/bwt-perla/bin/python -m pip install bleak
-```
-
-Für die Erstinstallation und für Dienstupdates beide Dateien gemeinsam aus `development` laden und vor dem Ausführen prüfen.
-
-```sh
-mkdir -p /opt/bwt-perla/source && cd /opt/bwt-perla/source &&
-base=https://raw.githubusercontent.com/mb-stern/BWT-Perla/development/dietpi &&
-curl -fsS "$base/perla.py" -o perla.py &&
-curl -fsS "$base/install.sh" -o install.sh
-```
-
-### Dienst starten und Empfang prüfen
-
-Nur den Befehl der gewählten Variante ausführen. Die BWT-App vorher von der Anlage trennen.
-
-**A · Raspberry Pi mit lokalem Bluetooth**
-
-```sh
-cd /opt/bwt-perla/source && sh install.sh local
-```
-
-**B · ESP32 mit ESPHome** (installiert zusätzlich `aioesphomeapi`)
-
-```sh
-cd /opt/bwt-perla/source && sh install.sh esp32
-```
-
-Der Installer kopiert den Dienst nach `/opt/bwt-perla/bridge.py`, richtet das Systemkonto `bwt-perla-ble` ein, aktiviert den Autostart und testet die Suche über den gewählten Empfänger. Bei einer erkannten Anlage erscheint `Bluetooth-Suche erfolgreich. Gefundene Anlagen: 1`. Bei `0` war die Suche technisch erfolgreich, aber die Perla wurde nicht empfangen. Abstand verkleinern und andere Bluetooth-Verbindungen zur Perla trennen.
-
-Den vom Installer erzeugten **Zugangsschlüssel des BWT-Dienstes** nur für die Eingabe in Symcon anzeigen. Er bleibt bei Dienstupdates erhalten.
-
-```sh
-cut -d= -f2 /etc/bwt-perla.env
-```
-
-**Zugriff schützen.** Der BWT-Dienst verwendet HTTP mit einem unverschlüsselt übertragenen Bearer-Schlüssel. Nur in einem vertrauenswürdigen Netz betreiben. TCP 8765 vom Symcon-Server zum Dienst zulassen und keinen Port ins Internet weiterleiten. Schlüssel weder veröffentlichen noch in Screenshots zeigen.
+6. Im seriellen Protokoll die WLAN-Verbindung und die IP-Adresse prüfen. Nach erfolgreichem Start die Logausgabe mit `Strg+C` beenden. Den ESP32 neben der Perla mit Strom versorgen und für stabilen WLAN-Empfang sorgen. Die Adresse im Router reservieren oder einen vom Symcon-Server auflösbaren Hostnamen verwenden.
 
 ## Symcon einrichten
 
-1. In IP-Symcon ab 8.1 die Bibliothek `https://github.com/mb-stern/BWT-Perla.git` mit Branch `development` hinzufügen. Pro Anlage eine Instanz **BWT Perla** anlegen. Bei einem Empfängerwechsel für dieselbe Perla die vorhandene Instanz weiterverwenden.
-2. Die Verbindungsfelder gemäss Tabelle ausfüllen.
+1. In IP-Symcon ab 8.1 die Bibliothek `https://github.com/mb-stern/BWT-Perla.git` mit Branch `development` hinzufügen. Pro Anlage eine Instanz **BWT Perla** anlegen. Beim Empfängerwechsel für dieselbe Perla die vorhandene Instanz weiterverwenden.
+2. Unter **Bluetooth-Verbindung** den Empfänger auswählen. Nur die zugehörigen Felder werden eingeblendet. Hostname oder IPv4 jeweils ohne Protokoll und Port eingeben.
 
-| Feld | A · Raspberry Pi | B · ESP32 |
+| Einstellung | A · Raspberry Pi | B · ESP32 |
 | --- | --- | --- |
 | Bluetooth-Verbindung | Raspberry Pi | ESP32 (ESPHome) |
-| BWT-Dienst · Hostname oder IPv4 | Adresse des Pi | Adresse des Linux-Rechners mit BWT-Dienst |
-| Zugangsschlüssel des BWT-Dienstes | Schlüssel aus `/etc/bwt-perla.env` | Schlüssel aus `/etc/bwt-perla.env` |
+| Hostname oder IPv4 | Adresse des Pi | Adresse des ESP32 |
+| Schlüssel | BWT-Dienstschlüssel aus `/etc/bwt-perla.env` | ESPHome-API-Schlüssel aus `api.encryption.key` bzw. `bwt_api_key` in `secrets.yaml` |
+| Verbindung | HTTP, TCP 8765 | ESPHome Native API mit Noise, TCP 6053 |
 
-**Wichtig beim ESP32** · Die Adresse des ESP32 und sein API-Schlüssel gehören nur in `/etc/bwt-esp32.env` auf dem Linux-Rechner. In Symcon immer den Dienstrechner ohne Protokoll und Port eintragen.
-
-3. **AQA suchen** drücken. Ein einzelner Treffer wird vorausgewählt. Bei mehreren Treffern die passende Anlage anhand des Namens und der Bluetooth-Adresse auswählen.
+3. Eine bestehende BWT-App-Verbindung trennen und **AQA suchen** drücken. Ein einzelner Treffer wird vorausgewählt. Bei mehreren Treffern die passende Anlage anhand des Namens und der Bluetooth-Adresse auswählen.
 4. **Übernehmen** und **Jetzt aktualisieren** drücken. Die erfolgreiche Abfrage, der Zeitstempel **Letzte erfolgreiche Aktualisierung** und der Salzvorrat bestätigen den Datenabruf. Das Standardintervall beträgt 15 Minuten. Bei 0 erfolgt der Abruf manuell.
+
+**Bestehende Installationen.** Wer den Raspberry Pi als Bluetooth-Empfänger nutzt, lässt die Konfiguration unverändert. Ein Dienstupdate ist für diese Änderung nicht nötig. Wer bisher über den Linux-Dienst einen ESP32 angesprochen hat, trägt einmalig die bisher in `/etc/bwt-esp32.env` gespeicherten Werte `BWT_ESP_HOST` und `BWT_ESP_KEY` in die neuen ESP32-Felder ein. Der Pi-Zugang bleibt separat gespeichert. Das Modul wechselt den Empfänger nie automatisch.
 
 ### Häufige Probleme beim ersten Abruf
 
 | Meldung oder Beobachtung | Was prüfen? |
 | --- | --- |
 | Kein Controller auf dem Pi | Bluetooth in DietPi aktivieren und `rfkill list bluetooth` sowie `bluetoothctl show` prüfen. |
-| Proxy nicht erreichbar | WLAN, ESP32-Adresse, TCP 6053 und den ESPHome-Schlüssel prüfen. Der Dienst wechselt bei Fehlern nicht automatisch auf den Pi-Adapter. |
+| ESP32 nicht erreichbar | WLAN, ESP32-Adresse und TCP 6053 vom Symcon-Server zum ESP32 prüfen. Bei Problemen mit `.local` die IPv4-Adresse verwenden. |
+| Verschlüsselte Verbindung fehlgeschlagen | ESPHome-API-Schlüssel und aktive Verschlüsselung prüfen. Das WLAN-Passwort und der Pi-Dienstschlüssel sind dafür ungeeignet. |
+| Sodium fehlt | Verfügbarkeit in der PHP-Laufzeit von Symcon prüfen. Bis dahin den Raspberry Pi als Empfänger verwenden. |
 | Aktiver Proxy erforderlich | ESPHome aktualisieren und `active: true` sowie `cache_services: true` prüfen. Firmware erneut übertragen. |
-| HTTP 401 | In Symcon den Dienstschlüssel aus `/etc/bwt-perla.env` eintragen. |
-| Zeitüberschreitung in Symcon | Adresse des Dienstrechners, TCP 8765 und [Dienstprotokoll](#betrieb-und-fehlerdiagnose) prüfen. |
-| Suche erfolgreich, Lesen schlägt fehl | BWT-App trennen, Funkreichweite prüfen und Firmware sowie Kapazitätsangabe mit der getesteten Anlage vergleichen. |
+| HTTP 401 beim Pi | In Symcon den Dienstschlüssel aus `/etc/bwt-perla.env` eintragen. |
+| Zeitüberschreitung beim Pi | Adresse, TCP 8765 und [Dienstprotokoll](#betrieb-und-fehlerdiagnose) prüfen. |
+| Suche erfolgreich, Lesen schlägt fehl | BWT-App trennen, freien BLE-Verbindungsplatz, Funkreichweite und Kompatibilität der Perla prüfen. |
 
 ## Auswertung für beide Empfänger
 
-Für ein Dienstupdate die [Dienstdateien neu laden](#python-und-dienstdateien-vorbereiten) und den [Installationsbefehl der gewählten Variante](#dienst-starten-und-empfang-prüfen) erneut ausführen. Das ist insbesondere bei der Meldung „BWT-Dienst aktualisieren“ erforderlich. Bei einem reinen Modulupdate bleiben die Instanz, die Bluetooth-Adresse und der Dienstschlüssel erhalten.
+Nur beim Raspberry Pi kann die Meldung „BWT-Dienst aktualisieren“ erscheinen. In diesem Fall die [Dienstdateien neu laden](#python-und-dienstdateien-vorbereiten) und den [Installationsbefehl](#dienst-starten-und-empfang-prüfen) erneut ausführen.
 
-Der Dienst abonniert E1, liest E4 und E3, prüft das Geräteformat und fordert über E2 mit READ_BUFFER abgeschlossene Viertelstunden an. Er liest zusätzlich die verfügbaren JSON-Merkmale 0201, 0401 und 0402. Der JSON-Lesezeiger bleibt unverändert. Die Verbindung wird nach jedem Abruf getrennt. Eine HTTP-Funktion für Einstellungen oder den Start einer Regeneration gibt es nicht.
+Beide Wege abonnieren E1, lesen E4 und E3, prüfen das Geräteformat und fordern über E2 mit READ_BUFFER abgeschlossene Viertelstunden an. Zusätzlich lesen sie die verfügbaren JSON-Merkmale 0201, 0401 und 0402. Der JSON-Lesezeiger bleibt unverändert. Nach jedem Abruf wird die Bluetooth-Verbindung getrennt. Das Modul ändert keine Einstellungen und startet keine Regeneration.
 
 **Erster Abruf.** Symcon füllt pro Perla ein begrenztes Zeitfenster im Instanzattribut Ledger. Bis zu 2.880 Viertelstunden entsprechen 30 Tagen. Bei vollem Speicher braucht die Initialisierung sieben Abrufe mit je höchstens 450 Datensätzen. Bei aktiviertem Timer startet fünf Sekunden nach einem erfolgreichen Teilabruf der nächste. Bei Intervall 0 löst „Jetzt aktualisieren“ jeweils einen Abruf aus. Der Viertelstundenstatus zeigt den Fortschritt. Bei einem Tageswert ohne ausreichende Daten erscheint ein Strich.
 
@@ -289,6 +284,8 @@ Für den Salzbedarf teilt das Modul die eingestellte volle Dosis durch den mittl
 Bei zu wenigen Daten bleiben die Warnungen aus. Die Kachel zeigt dann einen Strich. Beide Vergleiche beziehen sich auf das verfügbare Zeitfenster und können sich während des Aufbaus ändern. Beide Hinweise werden ausschliesslich in der Kachel angezeigt.
 
 ### Betrieb und Fehlerdiagnose
+
+Die folgenden Befehle gelten nur für den Raspberry Pi.
 
 ```sh
 systemctl status bwt-perla --no-pager
@@ -408,4 +405,4 @@ Weitere Offline-Tests sind `php tests/statistics.php`, `php tests/lifecycle.php`
 
 Die laufende Entwicklung findet ausschließlich auf `development` statt.
 
-Die Tests für den ESPHome-Adapter benötigen `aioesphomeapi==46.35.1`. Aufruf mit `python3 tests/esp32.py`.
+Der direkte ESP32-Test mit `python3 tests/direct.py` startet einen simulierten ESPHome-Proxy auf 127.0.0.1:6053. Er benötigt PHP mit Sodium sowie für den Testserver Python mit `aioesphomeapi==46.35.1` und `noiseprotocol`. Er prüft das verschlüsselte Protokoll, die Suche, den vollständigen Aufbau, inkrementelle Abrufe und Fehlerfälle. `python3 tests/esp32.py` testet die frühere Python-Proxy-Schnittstelle für ältere Modulversionen.

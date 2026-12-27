@@ -48,6 +48,10 @@ foreach ([true,false] as $pi) {
     verify(array_column($controls['Receiver']['options'],'value')===[1,2]);
     verify($controls['Receiver']['options'][1]['caption']==='ESP32 (ESPHome)');
     verify($controls['PiToken']['type']==='PasswordTextBox');
+    verify($controls['EspKey']['type']==='PasswordTextBox');
+    verify($controls['EspMissing']['visible']===(!$pi && !BwtEspApi::supported()));
+    verify($controls['PiHost']['visible']===$pi && $controls['PiToken']['visible']===$pi);
+    verify($controls['EspHost']['visible']!==$pi && $controls['EspKey']['visible']!==$pi);
 }
 if (in_array('--mock-http',$argv,true)) {
     $instance=new TestPiModule();
@@ -76,14 +80,6 @@ if (in_array('--mock-http',$argv,true)) {
     verify(!$silent->vars && !$silent->views && !$current['Offline']);
     verify($current['Salt']===5.25 && $current['SampleCount']===2880 && $current['WaterMeter']===37);
     verify($current['Updated']>0 && $current['Low']===true);
-    $esp=new TestPiModule();
-    $esp->pi=false;
-    $esp->attr=$instance->attr;
-    $proxy=new PerlaPi('127.0.0.1',str_repeat('a',64),true);
-    verify(isset($proxy->scan()[$mac]));
-    $esp->Refresh();
-    verify(!$esp->vars['Offline'] && str_starts_with($esp->readingForTest('Status'),'ESP32'));
-    verify($esp->readingForTest('SampleCount')===2880 && $esp->vars['WaterMeter']===37);
     echo "HTTP OK\n";
 }
 echo "Pi OK\n";

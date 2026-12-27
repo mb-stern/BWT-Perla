@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/Client.php';
 require_once __DIR__.'/Pi.php';
+require_once __DIR__.'/Esp.php';
 
 class BWTPerla extends IPSModuleStrict
 {
@@ -129,6 +130,17 @@ class BWTPerla extends IPSModuleStrict
     }
 
     private function esp(): bool { return $this->ReadPropertyInteger('Receiver')===2; }
+    private function receiverHost(): string { return trim($this->ReadPropertyString($this->esp() ? 'EspHost' : 'PiHost')); }
+    private function receiverKey(): string { return trim($this->ReadPropertyString($this->esp() ? 'EspKey' : 'PiToken')); }
+
+    public function ReceiverChanged(int $receiver): void
+    {
+        foreach (['PiHost','PiToken'] as $name) $this->UpdateFormField($name,'visible',$receiver===1);
+        foreach (['EspHost','EspKey'] as $name) $this->UpdateFormField($name,'visible',$receiver===2);
+        $this->UpdateFormField('EspMissing','visible',$receiver===2 && !BwtEspApi::supported());
+        $this->UpdateFormField('Result','caption',$receiver===2 ? 'ESP32 direkt über ESPHome · TCP 6053' : 'BWT-Dienst auf dem Raspberry Pi · TCP 8765');
+    }
+
     private function fields(): array { return self::FIELDS+self::PI_FIELDS; }
 
     // Einheit, Nachkommastellen und Rohwert für fehlende Messungen.
@@ -199,6 +211,8 @@ class BWTPerla extends IPSModuleStrict
         $this->RegisterPropertyInteger('Receiver',1);
         $this->RegisterPropertyString('PiHost','');
         $this->RegisterPropertyString('PiToken','');
+        $this->RegisterPropertyString('EspHost','');
+        $this->RegisterPropertyString('EspKey','');
         $this->RegisterAttributeInteger('LastTransport',0);
         $this->RegisterPropertyString('Address','');
         $this->RegisterPropertyInteger('Minutes',15);
@@ -273,9 +287,9 @@ class BWTPerla extends IPSModuleStrict
         }
         if (!$this->reading('Updated')) $this->dateView('Updated',false);
         foreach (['RefillAt','LastRegenAt'] as $id) $this->dateView($id,$this->reading($id)>0);
-        $ready=$addr!=='' && trim($this->ReadPropertyString('PiHost'))!=='' && trim($this->ReadPropertyString('PiToken'))!=='';
+        $ready=$addr!=='' && $this->receiverHost()!=='' && $this->receiverKey()!=='';
         if (!$ready) {
-            $this->record('Status','BWT-Dienst und Anlage einrichten');
+            $this->record('Status',$this->esp() ? 'ESP32-Adresse, ESPHome-API-Schlüssel und Anlage einrichten' : 'BWT-Dienst und Anlage einrichten');
             $this->record('Offline',true);
         }
         if ($this->reading('Updated')>0 && $this->ledger()) {
@@ -353,11 +367,15 @@ class BWTPerla extends IPSModuleStrict
         $devices=$this->devices([],$this->ReadPropertyString('Address'));
         $scale=$this->saltScale();
         $items=[
-            ['type'=>'Select','name'=>'Receiver','caption'=>'Bluetooth-Verbindung','width'=>'260px',
+            ['type'=>'Select','name'=>'Receiver','caption'=>'Bluetooth-Verbindung','width'=>'260px','onChange'=>'BWTP_ReceiverChanged($id, $Receiver);',
                 'options'=>[['caption'=>'Raspberry Pi','value'=>1],['caption'=>'ESP32 (ESPHome)','value'=>2]]],
-            ['type'=>'ValidationTextBox','name'=>'PiHost','caption'=>'BWT-Dienst · Hostname oder IPv4','width'=>'300px'],
-            ['type'=>'PasswordTextBox','name'=>'PiToken','caption'=>'Zugangsschlüssel des BWT-Dienstes','width'=>'300px'],
-            ['type'=>'Button','name'=>'PiScan','caption'=>'AQA suchen','onClick'=>'BWTP_FindPi($id, $PiHost, $PiToken, $Address, $Receiver);'],
+            ['type'=>'ValidationTextBox','name'=>'PiHost','visible'=>!$this->esp(),'caption'=>'BWT-Dienst · Hostname oder IPv4','width'=>'300px'],
+            ['type'=>'PasswordTextBox','name'=>'PiToken','visible'=>!$this->esp(),'caption'=>'Zugangsschlüssel des BWT-Dienstes','width'=>'300px'],
+            ['type'=>'Label','name'=>'EspMissing','visible'=>$this->esp() && !BwtEspApi::supported(),
+                'caption'=>'ESP32-Direktzugriff benötigt 64-Bit-PHP mit Sodium in Symcon. Raspberry Pi bleibt verfügbar.'],
+            ['type'=>'ValidationTextBox','name'=>'EspHost','visible'=>$this->esp(),'caption'=>'ESP32 · Hostname oder IPv4','width'=>'300px'],
+            ['type'=>'PasswordTextBox','name'=>'EspKey','visible'=>$this->esp(),'caption'=>'ESPHome-API-Schlüssel (Base64)','width'=>'300px'],
+            ['type'=>'Button','name'=>'PiScan','caption'=>'AQA suchen','onClick'=>'BWTP_FindPi($id, $Receiver == 2 ? $EspHost : $PiHost, $Receiver == 2 ? $EspKey : $PiToken, $Address, $Receiver);'],
             ['type'=>'Label','name'=>'DeviceName','caption'=>'AQA · '.($devices[1]['caption'] ?? 'Noch nicht gewählt')],
             ['type'=>'Select','name'=>'Address','caption'=>'AQA-Gerät','width'=>'400px','visible'=>false,'options'=>$devices],
             ['type'=>'Label','name'=>'Result','caption'=>$this->reading('Status')],
@@ -389,14 +407,21 @@ class BWTPerla extends IPSModuleStrict
 
     public function FindPi(string $host,string $token,string $address,int $receiver=1): void
     {
+        $lock='BWTP.ESP.'.strtolower(trim($host));
+        if ($receiver===2 && !IPS_SemaphoreEnter($lock,0)) {
+            $this->UpdateFormField('Result','caption','ESP32 belegt. Bitte kurz warten.');
+            return;
+        }
         try {
             $this->UpdateFormField('PiScan','enabled',false);
-            $found=(new PerlaPi($host,$token,$receiver===2))->scan();
+            $bridge=$receiver===2 ? new PerlaEsp($host,$token) : new PerlaPi($host,$token);
+            $found=$bridge->scan();
             $this->showDevices($found,$address);
             $msg=count($found)===1 ? 'Perla gefunden. Bitte übernehmen.' : 'AQA auswählen und übernehmen.';
         } catch (Throwable $e) {
             $msg=$e->getMessage();
         } finally {
+            if ($receiver===2) IPS_SemaphoreLeave($lock);
             $this->UpdateFormField('PiScan','enabled',true);
         }
         $this->UpdateFormField('Result','caption',$msg);
@@ -424,7 +449,7 @@ class BWTPerla extends IPSModuleStrict
 
     public function Scan(): void
     {
-        $this->FindPi($this->ReadPropertyString('PiHost'),$this->ReadPropertyString('PiToken'),$this->address(),$this->ReadPropertyInteger('Receiver'));
+        $this->FindPi($this->receiverHost(),$this->receiverKey(),$this->address(),$this->ReadPropertyInteger('Receiver'));
     }
 
     private function ledger(): array
@@ -608,7 +633,8 @@ class BWTPerla extends IPSModuleStrict
         if (!IPS_SemaphoreEnter($key,0)) return;
         $esp=$this->esp();
         $source=$esp ? 'ESP32' : 'Raspberry Pi';
-        $gateway='BWTP.Pi.'.strtolower(trim($this->ReadPropertyString('PiHost')));
+        $host=$this->receiverHost();
+        $gateway=($esp ? 'BWTP.ESP.' : 'BWTP.Pi.').strtolower($host);
         if (!IPS_SemaphoreEnter($gateway,0)) {
             IPS_SemaphoreLeave($key);
             $this->UpdateFormField('Result','caption',$source.' belegt. Bitte kurz warten.');
@@ -617,9 +643,9 @@ class BWTPerla extends IPSModuleStrict
         }
         try {
             $addr=$this->address();
-            $bridge=new PerlaPi($this->ReadPropertyString('PiHost'),$this->ReadPropertyString('PiToken'),$esp);
+            $bridge=$esp ? new PerlaEsp($host,$this->receiverKey()) : new PerlaPi($host,$this->receiverKey());
             [$v,$quarters]=$bridge->read($addr,$this->ledger()['pi'] ?? []);
-            if ($addr!==$this->address() || $esp!==$this->esp()) throw new RuntimeException('Gerät gewechselt');
+            if ($addr!==$this->address() || $esp!==$this->esp() || $host!==$this->receiverHost()) throw new RuntimeException('Gerät gewechselt');
             foreach ($v as $id=>$value) {
                 if ($id==='Level') continue; // Erst mit der wirksamen Kapazität in balance() berechnen.
                 if ($id==='LastRegenAt') $this->setDate($id,$value);

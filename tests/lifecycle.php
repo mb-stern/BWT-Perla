@@ -33,7 +33,8 @@ class SwitchFixture extends TestPiModule
     }
     public function ReadAttributeInteger($id){return $this->attr[$id] ?? 0;}
     public function WriteAttributeInteger($id,$value){$this->attr[$id]=$value;}
-    public function SetStatus($status){verify($status===102 || $status===104);}
+    public int $status=0;
+    public function SetStatus($status){verify($status===102 || $status===104);$this->status=$status;}
     public function RegisterVariableString(...$args){$this->register($args[0],$args[1]);}
     public function RegisterVariableFloat(...$args){$this->register($args[0],$args[1]);}
     public function RegisterVariableBoolean(...$args){$this->register($args[0],$args[1]);}
@@ -45,8 +46,10 @@ $fixture->config=json_encode(array_map(fn($id)=>['Ident'=>$id,'Active'=>true],
     ['WaterMeter','Regenerating','LastCycleSalt']));
 $fixture->ApplyChanges();
 verify(isset($objects['WaterMeter']));
+verify($fixture->status===104); // Kein Zugriff mit den bisherigen Pi-Zugangsdaten im ESP-Modus.
 $fixture->pi=true;
 $fixture->ApplyChanges();
+verify($fixture->status===102);
 verify($fixture->vars['Regenerating']===false && $fixture->vars['LastRegenAt']===0);
 verify($fixture->vars['WaterToday']===-1 && $fixture->vars['LastCycleSalt']===-1.0);
 $fixture->vars['WaterMeter']=234;
