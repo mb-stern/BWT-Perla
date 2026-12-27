@@ -20,7 +20,6 @@ class BWTPerla extends IPSModuleStrict
         'Firmware'=>['String','Firmware'], 'Radio'=>['String','Bluetooth-Firmware'],
         'RSSI'=>['Integer','Letztes Bluetooth-Signal'], 'Status'=>['String','Kommunikationsstatus'],
         'Offline'=>['Boolean','Kommunikation gestört'], 'Updated'=>['Integer','Letzte erfolgreiche Aktualisierung'],
-        'Local'=>['Float','Lokaler Salzvorrat berechnet'], 'History'=>['String','Lokales Salzprotokoll'],
         'Annual'=>['Float','Salzverbrauch laufendes Jahr (geschätzt)'],
         'Years'=>['String','Jahresverbrauch geschätzt'], 'DayIndex'=>['Integer','Tagesindex'],
         'QuarterIndex'=>['Integer','Viertelstundenindex'], 'Details'=>['String','Bluetooth-JSON']
@@ -149,7 +148,6 @@ class BWTPerla extends IPSModuleStrict
         'Dose'=>['kg',3,-1],
         'Days'=>['Tage',0,-1],
         'RSSI'=>['dBm',0,0],
-        'Local'=>['kg',3,-1],
         'Annual'=>['kg',3,-1],
         'MinSalt'=>['kg',3,-1], 'LastRise'=>['kg',3,-1],
         'LastDrop'=>['kg',3,-1], 'RawSalt'=>['',0,-1],
@@ -204,7 +202,6 @@ class BWTPerla extends IPSModuleStrict
         $this->RegisterAttributeInteger('LastTransport',0);
         $this->RegisterPropertyString('Address','');
         $this->RegisterPropertyInteger('Minutes',15);
-        $this->RegisterPropertyBoolean('Manage',false);
         $this->RegisterPropertyInteger('MinPercent',10);
         $this->RegisterPropertyInteger('ScaleHeight',0);
         $this->RegisterPropertyInteger('ScaleMax',0);
@@ -367,7 +364,6 @@ class BWTPerla extends IPSModuleStrict
             ['type'=>'NumberSpinner','name'=>'Minutes','caption'=>'Minuten (0 = manuell)','minimum'=>0,'maximum'=>1440],
             ['type'=>'NumberSpinner','name'=>'MinPercent','caption'=>'Salzwarnung bei oder unter (%)','minimum'=>0,'maximum'=>100],
             ['type'=>'NumberSpinner','name'=>'MinDays','caption'=>'Reichweitenwarnung ab (Tage)','minimum'=>0],
-            ['type'=>'CheckBox','name'=>'Manage','caption'=>'Lokale Salzverwaltung aktivieren'],
             ['type'=>'ExpansionPanel','caption'=>'Salzskala für die Kachel','expanded'=>false,'items'=>[
                 ['type'=>'Label','caption'=>($scale['Casa22'] ? 'Casa 22L · 30 Stufen · 52,5 kg · 0 cm verwendet den Richtwert 60 cm.' : 'Höchste Stufe am Gerät ablesen. Kapazität leer lassen für den Gerätewert. Ohne Stufenangabe entfällt die Tabelle.')],
                 ['type'=>'NumberSpinner','name'=>'ScaleHeight','caption'=>'Innenhöhe bis zur höchsten Stufe (cm)','minimum'=>0],
@@ -447,7 +443,6 @@ class BWTPerla extends IPSModuleStrict
     {
         if (($a['balanceVersion'] ?? 0)===2) {
             // Version 2 hat bei bestimmten E1-Treffern auf eine volle Dosis aufgerundet.
-            $booking=!empty($a['log']) ? end($a['log']) : false;
             foreach ($a['changes'] ?? [] as $row) {
                 if (!isset($row['matchedAt'],$row['dose'],$row['delta'],$row['to']) ||
                     !empty($row['correction']) || $row['delta']>=0 ||
@@ -458,9 +453,6 @@ class BWTPerla extends IPSModuleStrict
                 $extra=round($full+$row['delta'],5);
                 $a['years'][$year]=round($a['years'][$year]-$extra,4);
                 $a['used']=round($a['used']-$extra,4);
-                if (isset($a['local']) && (!$booking || strtotime($booking['date'])<$row['to'])) {
-                    $a['local']=round($a['local']+$extra,4);
-                }
             }
             unset($a['pi']['matchedAt']);
             $a['balanceVersion']=3;
@@ -475,11 +467,6 @@ class BWTPerla extends IPSModuleStrict
             $a['changes'][$index]['correction']=true;
             $a['years'][$year]=round($a['years'][$year]-$drop,4);
             $a['used']=round($a['used']-$drop,4);
-            // Eine spätere explizite lokale Buchung hat Vorrang.
-            $lastBooking=!empty($a['log']) ? end($a['log']) : false;
-            if (!$lastBooking || strtotime($lastBooking['date'])<$change['to']) {
-                $a['local']=min($capacity,round($a['local']+$drop,4));
-            }
         }
         unset($a['daily'],$a['comparison'],$a['cycles'],$a['lastDrop']);
         foreach ($a['changes'] ?? [] as $change) {
@@ -539,7 +526,7 @@ class BWTPerla extends IPSModuleStrict
     private function account(array $v,?array $quarters=null): void
     {
         $a=$this->migrateBalance($this->ledger(),$v['Firmware'],$v['Capacity']);
-        $a+=['balanceVersion'=>3,'start'=>time(),'used'=>0.0,'years'=>[],'local'=>$v['Salt'],'last'=>$v['Salt'],'log'=>[]];
+        $a+=['balanceVersion'=>3,'start'=>time(),'used'=>0.0,'years'=>[],'last'=>$v['Salt']];
         $now=$quarters['time'] ?? time();
         if ($quarters!==null) $a['pi']=$quarters;
         $correction=self::levelSetting($v['RawSalt'],$v['Firmware'],$v['Capacity']);
@@ -570,7 +557,6 @@ class BWTPerla extends IPSModuleStrict
         if ($drop>0 && !$correction) {
             $a['used']=round($a['used']+$drop,4);
             $a['years'][$year]=round($a['years'][$year]+$drop,4);
-            $a['local']=max(0,$a['local']-$drop);
         }
         $a['last']=$v['Salt'];
         self::matchCycle($a);
@@ -597,8 +583,7 @@ class BWTPerla extends IPSModuleStrict
         $this->record('SaltChanges',json_encode($a['changes'] ?? [],JSON_THROW_ON_ERROR));
         $this->record('Annual',(float)($a['years'][date('Y')] ?? 0));
         $this->record('Years',json_encode($a['years'],JSON_THROW_ON_ERROR));
-        $local=$this->ReadPropertyBoolean('Manage');
-        $kg=$local ? $a['local'] : $a['last'];
+        $kg=$a['last'];
         $pi=$a['pi'] ?? [];
         $forecast=PerlaStatistics::forecast($pi,(float)$kg,(float)$this->reading('Dose'),time());
         [$days,$end]=$forecast;
@@ -615,8 +600,6 @@ class BWTPerla extends IPSModuleStrict
         $capacity=$this->saltScale()['Capacity'];
         if ($capacity>0) $this->record('Level',min(100.0,round(100*$a['last']/$capacity,1)));
         $this->record('Low',$kg*100<=$capacity*$this->ReadPropertyInteger('MinPercent'));
-        $this->record('Local',$local ? (float)$a['local'] : -1.0);
-        $this->record('History',json_encode($a['log'],JSON_UNESCAPED_UNICODE));
     }
 
     public function Refresh(): void
@@ -668,26 +651,8 @@ class BWTPerla extends IPSModuleStrict
 
     public function RequestAction(string $Ident, mixed $Value): void
     {
-        if ($Ident==='Refresh') { $this->Refresh(); return; }
-        $key='BWTP'.$this->InstanceID;
-        if (!IPS_SemaphoreEnter($key,1000)) throw new RuntimeException('Abfrage läuft');
-        try {
-            $a=$this->ledger();
-            if (!$this->ReadPropertyBoolean('Manage') || !isset($a['local'])) throw new RuntimeException('Lokale Verwaltung inaktiv');
-            $old=$a['local'];
-            $max=$this->saltScale()['Capacity'];
-            if (!is_numeric($Value)) throw new InvalidArgumentException('Menge fehlt');
-            $new=round(match($Ident) {
-                'Full'=>$max, 'Correct'=>(float)$Value, 'Add'=>$old+(float)$Value,
-                default=>throw new InvalidArgumentException('Aktion unbekannt')
-            },3);
-            if (!is_finite($new) || $new<0 || $new>$max || ($Ident==='Add' && $new<=$old)) throw new InvalidArgumentException('Menge außerhalb der Kapazität');
-            $a['local']=$new;
-            $a['log'][]=['date'=>date('c'),'action'=>$Ident,'kg'=>round($new-$old,3),'stock'=>$new];
-            $this->WriteAttributeString('Ledger',json_encode($a,JSON_THROW_ON_ERROR));
-            $this->balance($a);
-            $this->publish();
-        } finally { IPS_SemaphoreLeave($key); }
+        if ($Ident!=='Refresh') throw new InvalidArgumentException('Aktion unbekannt');
+        $this->Refresh();
     }
 
     private function payload(): string
@@ -696,7 +661,6 @@ class BWTPerla extends IPSModuleStrict
         foreach ($this->fields() as $id=>$_) $data[$id]=$this->reading($id);
         $data['Pi']=true;
         $data=array_replace($data,$this->saltScale());
-        $data['Manage']=$this->ReadPropertyBoolean('Manage');
         return json_encode($data,JSON_HEX_TAG|JSON_INVALID_UTF8_SUBSTITUTE);
     }
 

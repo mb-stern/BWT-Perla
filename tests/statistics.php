@@ -76,7 +76,7 @@ verify($r['WaterSinceCycle']===70 && $r['WaterMeter']===198);
 verify(str_contains($r['CycleSalt'],'21000 → 19020'));
 foreach ([[$start+970,[]],[$start+1854,[0]],[$start+2754,[0]]] as [$at,$words]) {
     [$r,$cycle]=$readCycle($cycle,$at,$words,19020);
-    verify($r['LastCycleSalt']===0.495 && $r['Local']===4.755 && json_decode($r['Years'],true)['2026']===0.495);
+    verify($r['LastCycleSalt']===0.495 && $r['Salt']===4.755 && json_decode($r['Years'],true)['2026']===0.495);
 }
 // Bereits von der vorherigen Version erfasster Fall, auch nach Jahreswechsel.
 $repair=new ReflectionMethod(BWTPerla::class,'matchCycle');

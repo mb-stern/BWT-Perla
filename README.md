@@ -152,7 +152,7 @@ Für die Casa 22L mit Firmware 2.21 gilt die [Kalibrierung des Vorrats](https://
 
 Die tatsächliche Salzmenge wird nicht gewogen. Bei Firmware 2.21 ordnet das Modul eindeutige Vorratsabnahmen bis zur vollen Solldosis einer passenden E1-Markierung zu. So lassen sich auch Teilmengen berücksichtigen. Die Jahresbilanz erfasst Vorratsabnahmen bereits beim Auslesen, ausgenommen erkannte manuelle Korrekturen. Eine spätere E1-Markierung ändert die Summe nicht.
 
-Beim Update verrechnet das Modul frühere Aufschläge auf die volle Solldosis einmalig im jeweiligen Verbrauchsjahr, soweit sie im internen Salzverlauf noch belegt sind. Im Beispiel sinkt die Buchung um 1,485 kg auf 0,495 kg. Eine spätere lokale Buchung hat Vorrang. Archivwerte bleiben unverändert.
+Beim Update verrechnet das Modul frühere Aufschläge auf die volle Solldosis einmalig im jeweiligen Verbrauchsjahr, soweit sie im internen Salzverlauf noch belegt sind. Im Beispiel sinkt die Buchung um 1,485 kg auf 0,495 kg. Archivwerte bleiben unverändert.
 
 Die Schätzung der Reichweite folgt dem Prinzip des [Referenzprojekts](https://github.com/Micka41/bwt-aqa-perla-ble). Aus den erkannten Regenerationen je Tag und der Dosis pro voller Regeneration ergibt sich der geschätzte Tagesbedarf. Grundlage sind die E1-Intervalle im begrenzten Zeitfenster. Es werden keine Gerätetage aus dem Langzeitspeicher geladen. Mindestens zwei Tage und ein Start sind erforderlich. Die Schätzung kann bei Teilregenerationen abweichen. Das Nachfülldatum bleibt nach der Initialisierung bis zur nächsten relevanten Änderung stabil.
 
@@ -207,13 +207,13 @@ Ohne gespeicherte Auswahl sind auch nach einem Update **22 Variablen** aktiv. F�
 | Durchschnittlicher Tagesverbrauch | DailyMean |
 | Bluetooth-Signalstärke | RSSI |
 
-**Beim Update** verarbeitet das Modul die übrigen 28 Werte intern. Falls dazu bereits Variablen existieren, behalten sie ihre ID, ihren Namen und ihren letzten Wert. Sie erhalten keine weiteren Aktualisierungen. Bestehende Automationen und Archivaufzeichnungen für diese Werte erhalten daher keine neuen Messwerte. Die Kachel zeigt weitere Werte unter **Wasser und Regeneration**, **Details und Protokoll** und **Salzverlauf der BWT**. **Standardauswahl** setzt die Häkchen im Formular zurück. Vor dem Übernehmen weitere benötigte Werte ergänzen, etwa den fortlaufenden Wasserzähler für das Archiv oder Warnungen für InfoCenter.
+**Beim Update** verarbeitet das Modul die übrigen 26 Werte intern. Falls dazu bereits Variablen existieren, behalten sie ihre ID, ihren Namen und ihren letzten Wert. Sie erhalten keine weiteren Aktualisierungen. Bestehende Automationen und Archivaufzeichnungen für diese Werte erhalten daher keine neuen Messwerte. Die Kachel zeigt weitere Werte unter **Wasser und Regeneration**, **Details und Protokoll** und **Salzverlauf der BWT**. **Standardauswahl** setzt die Häkchen im Formular zurück. Vor dem Übernehmen weitere benötigte Werte ergänzen, etwa den fortlaufenden Wasserzähler für das Archiv oder Warnungen für InfoCenter.
 
 **Abwählen stoppt die Aktualisierung der betreffenden Symcon-Variable.** Bereits angelegte Objekte bleiben mit ihrem letzten Wert im Objektbaum. Beim erneuten Aktivieren verwendet das Modul dieselbe ID, sofern das Objekt noch existiert. Wer den Objektbaum aufräumen möchte, kann abgewählte Variablen nach Prüfung von Verknüpfungen und Archivdaten manuell entfernen. Solange sie abgewählt sind, legt das Modul sie nicht wieder an.
 
 Bestehende Variablen behalten ihren Namen und ihre ID. Neue Standardnamen gelten nur bei der Neuanlage. Das Modul benennt keine Variablen um und löscht keine. Ist ein Ident durch einen anderen Variablentyp oder ein anderes Objekt belegt, bleibt das Objekt unverändert. Das Modul verarbeitet den Wert intern und meldet den Konflikt im Debug-Fenster. Bei Bedarf die Zuordnung direkt in Symcon prüfen und anschliessend die Konfiguration erneut übernehmen.
 
-Das Modul liest die Gerätedaten weiterhin vollständig und hält die letzten Werte der abgewählten Ausgaben intern im Instanzattribut `InternalValues`. So funktionieren Kachel, Warnberechnungen und lokale Salzverwaltung unabhängig von der Auswahl. Die Auswahl ändert keine Archiveinstellungen. Für ein Archiv oder eine InfoCenter-Regel muss die zugehörige Variable aktiv bleiben. Das gilt auch für die optionale Reichweitenwarnung (Short).
+Das Modul liest die Gerätedaten weiterhin vollständig und hält die letzten Werte der abgewählten Ausgaben intern im Instanzattribut `InternalValues`. So funktionieren Kachel und Warnberechnungen unabhängig von der Auswahl. Die Auswahl ändert keine Archiveinstellungen. Für ein Archiv oder eine InfoCenter-Regel muss die zugehörige Variable aktiv bleiben. Das gilt auch für die optionale Reichweitenwarnung (Short).
 
 ## Messwerte und InfoCenter
 
@@ -242,31 +242,29 @@ Unbekannte Messwerte stehen auf −1, fehlende Zeitpunkte und ein unbekanntes RS
 
 Unter **Salzverlauf der BWT** erscheinen bis zu 100 lokal beobachtete Änderungen aus regulären Statusabfragen.
 
-Bei der Casa 22L mit Firmware 2.21 und 52 kg Nennkapazität entsprechen die 30 Eingabestufen laut [Kalibrierung](https://github.com/Micka41/bwt-aqa-perla-ble/issues/4) je 7.000 Rohwerteinheiten bzw. 1,75 kg. Stufe 3 ergibt 5,25 kg und 10 %. Sinkt der Vorrat exakt auf eine dieser Stufen, wertet das Modul dies als Korrektur. Der neue Stand dient als Ausgangspunkt. Jahresverbrauch, Verbrauch für die Reichweite und lokaler Vorrat werden dadurch nicht belastet.
+Bei der Casa 22L mit Firmware 2.21 und 52 kg Nennkapazität entsprechen die 30 Eingabestufen laut [Kalibrierung](https://github.com/Micka41/bwt-aqa-perla-ble/issues/4) je 7.000 Rohwerteinheiten bzw. 1,75 kg. Stufe 3 ergibt 5,25 kg und 10 %. Sinkt der Vorrat exakt auf eine dieser Stufen, wertet das Modul dies als Korrektur. Der neue Stand dient als Ausgangspunkt. Jahresverbrauch und Verbrauch für die Reichweite werden dadurch nicht belastet.
 
 Diese Zuordnung ist eine Schätzung. Eine echte Abnahme auf genau eine Eingabestufe kann übergangen werden. Andere Abnahmen zählen zum geschätzten Verbrauch. Mehrere Änderungen zwischen zwei Abfragen lassen sich nicht trennen.
 
-Beim Update werden solche Fehlbuchungen im noch vorhandenen Salzverlauf einmalig aus dem betroffenen Jahreswert und Gesamtverbrauch herausgerechnet. Spätere lokale Buchungen bleiben erhalten. Der interne Zwischenspeicher der Gerätetage entfällt.
+Beim Update werden solche Fehlbuchungen im noch vorhandenen Salzverlauf einmalig aus dem betroffenen Jahreswert und Gesamtverbrauch herausgerechnet. Der interne Zwischenspeicher der Gerätetage entfällt.
 
 ## Interne Speicherung
 
-Symcon speichert den Rechenstand im Instanzattribut **Ledger**. Dazu gehören der letzte Salzstand, der Beobachtungsbeginn, Verbrauchssummen, der begrenzte Salzverlauf und das lokale Buchungsprotokoll. **Device** und **Saved** trennen die Daten beim Wechsel der Anlage. **Names** speichert Bluetooth-Namen, **Failures** zählt aufeinanderfolgende Kommunikationsfehler.
+Symcon speichert den Rechenstand im Instanzattribut **Ledger**. Dazu gehören der letzte Salzstand, der Beobachtungsbeginn, Verbrauchssummen und der begrenzte automatische Salzverlauf. **Device** und **Saved** trennen die Daten beim Wechsel der Anlage. **Names** speichert Bluetooth-Namen, **Failures** zählt aufeinanderfolgende Kommunikationsfehler.
 
 ## Einstellwert beim Nachfüllen
 
-Unter **Salz nachfüllen** zeigt die Kachel auch ohne lokale Salzverwaltung eine Tabelle mit Gesamtvorrat und Einstellstufe. Rest und Sackgewicht selbst addieren. Zwischenwerte lassen sich in **Eigener Gesamtvorrat in kg** eingeben. Die Anzeige löst keine Buchung aus und sendet keine Änderung an die Perla.
+Unter **Salz nachfüllen** zeigt die Kachel eine Tabelle mit Gesamtvorrat und Einstellstufe. Rest und Sackgewicht selbst addieren. Zwischenwerte lassen sich in **Eigener Gesamtvorrat in kg** eingeben. Die Anzeige löst keine Buchung aus und sendet keine Änderung an die Perla.
 
-**Casa 22L** erkennt das Modul am gespeicherten Bluetooth-Namen der ausgewählten Anlage (z. B. „BWT Casa 22L …“). Bei fehlendem Namen die AQA-Suche wiederholen. Das Modul verwendet automatisch **30 Stufen und 52,5 kg**. Die bestehende Ganzzahlvariable **Capacity** zeigt weiterhin die vom Gerät gemeldeten 52 kg. Die Kachel, der berechnete Füllstand, die Warnschwelle und die lokale Salzverwaltung verwenden die kalibrierte Kapazität. Stufe 15 entspricht 26,25 kg oder 50 %. Eine abweichende positive Kapazitätsmeldung verhindert die automatische Zuordnung.
+**Casa 22L** erkennt das Modul am gespeicherten Bluetooth-Namen der ausgewählten Anlage (z. B. „BWT Casa 22L …“). Bei fehlendem Namen die AQA-Suche wiederholen. Das Modul verwendet automatisch **30 Stufen und 52,5 kg**. Die bestehende Ganzzahlvariable **Capacity** zeigt weiterhin die vom Gerät gemeldeten 52 kg. Die Kachel, der berechnete Füllstand und die Warnschwelle verwenden die kalibrierte Kapazität. Stufe 15 entspricht 26,25 kg oder 50 %. Eine abweichende positive Kapazitätsmeldung verhindert die automatische Zuordnung.
 
 **Innenhöhe** unter **Salzskala für die Kachel** in cm eintragen. Bei der Casa 22L verwendet das Modul bei Eingabe 0 den Richtwert **60 cm** aus einer einzelnen Messung der Vorderkante. Die Höhe bis zur höchsten Stufe kann abweichen. Die Kachel rechnet linear und rundet auf die nächste ganze Stufe. Bei 60 cm und 30 Stufen ergeben 30 cm Stufe 15 und 35 cm ungefähr Stufe 18. Die Höhe ist eine Schätzung und keine Füllvorgabe. Sie beeinflusst die Warnung nicht.
 
-**Andere Modelle** erhalten keine automatischen Casa-Werte. Die höchste Stufe am Gerät und optional die Innenhöhe sowie die Salzkapazität in kg (z. B. 32,5) eintragen. Ohne Kapazitätsangabe gilt der Gerätewert. Die Kapazität beeinflusst auch die Prozentanzeige, die Salzwarnung und die lokale Verwaltung. Bei unbekannter Höchststufe den Wert 0 lassen. Dann entfällt die Umrechnung. Die Skalenkonfiguration erweitert die Geräteunterstützung des Bluetooth-Dienstes nicht.
+**Andere Modelle** erhalten keine automatischen Casa-Werte. Die höchste Stufe am Gerät und optional die Innenhöhe sowie die Salzkapazität in kg (z. B. 32,5) eintragen. Ohne Kapazitätsangabe gilt der Gerätewert. Die Kapazität beeinflusst auch die Prozentanzeige und die Salzwarnung. Bei unbekannter Höchststufe den Wert 0 lassen. Dann entfällt die Umrechnung. Die Skalenkonfiguration erweitert die Geräteunterstützung des Bluetooth-Dienstes nicht.
 
-## Lokale Salzverwaltung
+**Nach dem Update** ist der von der Perla gemeldete Salzvorrat die einzige Grundlage für Füllstand, Salzwarnung und Reichweite. Den neuen Stand nach dem Nachfüllen an der Perla einstellen. Die Nachfüllhilfe dient nur zum Umrechnen. Beim nächsten Abruf erscheint eine erkannte Änderung automatisch im Salzverlauf. Eine Erhöhung zählt nicht als Verbrauch.
 
-Die Option ist standardmäßig aus. Nach Aktivierung übernimmt Symcon beim ersten Abruf den Gerätebestand als Ausgangspunkt. Falls dieser vom tatsächlichen Vorrat abweicht, über **Salz nachfüllen → Korrigieren** den absoluten Bestand in kg setzen. Danach sind 10, 20, 25 kg, eine eigene Menge oder **Voll** wählbar. **Prüfen** zeigt den neuen Bestand. Erst **Lokal buchen** bestätigt die Änderung. Werte oberhalb der Kapazität werden abgelehnt.
-
-Eine Buchung protokolliert Datum, Aktion, Differenz und neuen Bestand. Der lokale Bestand sinkt mit den als Verbrauch gewerteten Abnahmen. Zunahmen am Gerät werden nicht zusätzlich lokal gutgeschrieben. Bei aktivierter Verwaltung verwenden Kachel, Low, Short und Days den lokalen Bestand. Salt, Level und Alarm beziehen sich immer auf die Anlage. Das Protokoll bleibt je Bluetooth-Adresse in der Instanz gespeichert.
+Die lokale Salzverwaltung entfällt. Frühere manuelle Buchungen werden nicht mehr ausgewertet. Falls noch Variablen für den lokalen Bestand oder das Buchungsprotokoll vorhanden sind, behalten sie ihren Namen, ihre ID und ihren letzten Wert. Der automatische Salzverlauf und die Jahreswerte bleiben erhalten.
 
 ## Bluetooth-Protokoll
 
@@ -285,7 +283,7 @@ Die JSON-Merkmale 0201, 0401 und 0402 enthalten Firmware- und Kapazitätsangaben
 
 ## Entwicklung
 
-Der Offline-Test `php tests/test.php` prüft Dekodierung, Buchungen, Kapazitätsgrenze und Verbrauch mit simulierten Symcon-Funktionen. Der optionale Aufruf mit `--live` liest über die Umgebungsvariablen PiHost, PiToken und Address eine reale Anlage. Er führt keine Nachfüllbefehle am Gerät aus.
+Der Offline-Test `php tests/test.php` prüft Dekodierung, Salzverlauf, Kapazitätsgrenze und Verbrauch mit simulierten Symcon-Funktionen. Der optionale Aufruf mit `--live` liest über die Umgebungsvariablen PiHost, PiToken und Address eine reale Anlage. Er führt keine Nachfüllbefehle am Gerät aus.
 
 Weitere Offline-Tests sind `php tests/statistics.php`, `php tests/lifecycle.php`, `node tests/tile.js` und `python3 tests/bridge.py`. Mit `PHP_BIN=$(command -v php) python3 tests/bridge.py` prüft der letzte Test auch den HTTP-Zugriff des PHP-Moduls auf einen lokalen Testdienst mit simuliertem Bluetooth und aufgezeichneten Messwerten. Port 8765 muss auf dem Testrechner frei sein.
 

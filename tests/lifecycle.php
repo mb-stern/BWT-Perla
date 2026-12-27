@@ -139,13 +139,17 @@ verify(count($objects)===23 && $objects['Salt']===$before['Salt']);
 $upgraded=new SwitchFixture();
 $fields=(new ReflectionMethod(BWTPerla::class,'fields'))->invoke($upgraded);
 $all=array_keys($fields);
-verify(count($all)===56);
+verify(count($all)===54 && !array_intersect(['Local','History'], $all));
+verify(!str_contains($f->GetConfigurationForm(),'"Manage"'));
+$previous=[...$all,'Local','History'];
 $old=new SwitchFixture();
-$old->config=json_encode(array_map(fn($id)=>['Ident'=>$id,'Active'=>true],$all));
-$old->attr['Selected']=json_encode(array_fill_keys($all,true));
-$objects=array_combine($all,range(1,56));
+$old->config=json_encode(array_map(fn($id)=>['Ident'=>$id,'Active'=>true],$previous));
+$old->attr['Selected']=json_encode(array_fill_keys($previous,true));
+$objects=array_combine($previous,range(1,56));
 $oldNames=$names=array_combine(array_values($objects),array_map(fn($n)=>'Eigener Name '.$n,$objects));
 $before=$objects;
+$old->vars['Local']=42.0;
+$old->vars['History']='[{"kg":42}]';
 $old->vars['SampleCount']=120;
 $old->vars['Updated']=time();
 $old->attr['Device']=$old->ReadPropertyString('Address');
@@ -156,9 +160,11 @@ $publish->invoke($old);
 $old->ApplyChanges();
 $tile=json_decode($payload->invoke($old),true);
 verify(!array_diff($all,array_keys($tile)) && $tile['SampleCount']===2880);
+verify(!array_intersect(['Local','History','Manage'],array_keys($tile)));
+verify($old->vars['Local']===42.0 && $old->vars['History']==='[{"kg":42}]');
 verify($objects===$before && $names===$oldNames && $old->vars['SampleCount']===120);
 verify(count(array_intersect_key(json_decode($old->attr['InternalValues'],true),array_flip($selectable)))===0);
-// Ohne gespeicherte Auswahl übernimmt eine Altinstanz mit 55 Objekten den Standard.
+// Ohne gespeicherte Auswahl übernimmt eine Altinstanz mit 53 Objekten den Standard.
 $legacy=array_values(array_diff($all,['QuarterPower']));
 $objects=array_combine($legacy,range(1,count($legacy)));
 $allIDs=$objects;
@@ -175,7 +181,7 @@ foreach (array_diff($all,$standard) as $id) unset($objects[$id],$upgraded->vars[
 $upgraded->ApplyChanges();
 verify(count($objects)===22 && !array_diff($standard,array_keys($objects)));
 $tile=json_decode($payload->invoke($upgraded),true);
-verify(count(array_intersect_key($tile,$allIDs))===55 && $tile['WaterMeter']===145 && $tile['Radio']==='1.03' && $tile['Days']===14);
+verify(count(array_intersect_key($tile,$allIDs))===53 && $tile['WaterMeter']===145 && $tile['Radio']==='1.03' && $tile['Days']===14);
 // Vor dem Update wurde die volle Dosis statt der Vorratsabnahme gebucht.
 $mark=strtotime('2026-12-26 13:54:32');
 $upgraded->vars['Updated']=$mark+954;
@@ -210,17 +216,15 @@ foreach ([1,2] as $_) {
     verify(str_contains($upgraded->readingForTest('CycleSalt'),'21000 → 19020'));
     verify(json_decode($upgraded->attr['Ledger'],true)['used']===0.495);
     verify(str_contains($upgraded->readingForTest('CycleSalt'),'Solldosis 1.980 kg'));
-    verify($upgraded->readingForTest('Local')===4.755);
+    verify($upgraded->vars['Low']===true);
 }
 echo "Variablenauswahl und Übernahme OK\n";
 
 // Kalibrierung gehört zur ausgewählten Bluetooth-Adresse, auch ohne aktive Einzelvariablen.
 $model=new class extends SwitchFixture {
     public array $settings=['MinPercent'=>10];
-    public bool $manage=false;
     public function ReadPropertyInteger($key){return $this->settings[$key] ?? parent::ReadPropertyInteger($key);}
     public function ReadPropertyString($key){return $this->settings[$key] ?? parent::ReadPropertyString($key);}
-    public function ReadPropertyBoolean($key){return $this->manage;}
 };
 $model->attr['Names']=json_encode([$mac=>'BWT Casa 22L 0000-0001']);
 $model->attr['Selected']='[]';
@@ -234,9 +238,6 @@ foreach ([[210000,100.0,false],[105000,50.0,false],[21001,10.0,false],[21000,10.
     verify($tile['Casa22'] && $tile['Capacity']===52.5 && $tile['ScaleHeight']===60 && $tile['ScaleMax']===30);
     verify((float)$tile['Level']===$pct && $tile['Low']===$low && $model->vars['Capacity']===52);
 }
-$model->manage=true;
-$model->RequestAction('Full',0);
-verify(json_decode($payload->invoke($model),true)['Local']===52.5);
 $model->settings+=['ScaleHeight'=>56,'ScaleMax'=>16,'ScaleCapacity'=>'32,5'];
 $scale=new ReflectionMethod(BWTPerla::class,'saltScale');
 verify($scale->invoke($model)===['ScaleHeight'=>56,'ScaleMax'=>30,'Capacity'=>52.5,'Casa22'=>true]);
