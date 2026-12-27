@@ -78,6 +78,12 @@ render({...sample,Manage:true,Local:5});
 assert.equal(e.levels.children.length,11);
 assert.equal(e.pct.textContent,'50 %');
 assert.equal(e.kg.textContent,'26.25 von 52.5 kg');
+for (const [level,limit,low] of [[50,10,false],[11,10,false],[10,10,true],[5,10,true],[25,25,true],[100,100,true],[0,0,true],[-1,10,false]]) {
+    render({...sample,Level:level,MinPercent:limit,Low:low});
+    assert.equal(e.fill.style.transform,'translateY('+(100-Math.max(0,level))+'%)');
+    assert.equal(e.fill.className==='low',low);
+    assert.equal(e.mark.style.bottom,(9.5+limit*0.644)+'%');
+}
 assert.deepEqual(actions,[]);
 e.refresh.onclick();
 assert.deepEqual(actions,[['Refresh',0]]);

@@ -686,6 +686,7 @@ class BWTPerla extends IPSModuleStrict
         $data=[];
         foreach ($this->fields() as $id=>$_) $data[$id]=$this->reading($id);
         $data['Pi']=true;
+        $data['MinPercent']=$this->ReadPropertyInteger('MinPercent');
         $data=array_replace($data,$this->saltScale());
         return json_encode($data,JSON_HEX_TAG|JSON_INVALID_UTF8_SUBSTITUTE);
     }
@@ -700,6 +701,9 @@ class BWTPerla extends IPSModuleStrict
 
     public function GetVisualizationTile(): string
     {
-        return str_replace('/*INITIAL*/[]',$this->payload(),file_get_contents(__DIR__.'/module.html'));
+        return strtr(file_get_contents(__DIR__.'/module.html'),[
+            '/*INITIAL*/[]'=>$this->payload(),
+            '__PERLA_WEBP__'=>base64_encode(file_get_contents(__DIR__.'/perla.webp'))
+        ]);
     }
 }

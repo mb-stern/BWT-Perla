@@ -240,7 +240,13 @@ foreach ([[210000,100.0,false],[105000,50.0,false],[21001,10.0,false],[21000,10.
     $tile=json_decode($payload->invoke($model),true);
     verify($tile['Casa22'] && $tile['Capacity']===52.5 && $tile['ScaleHeight']===60 && $tile['ScaleMax']===30);
     verify((float)$tile['Level']===$pct && $tile['Low']===$low && $model->vars['Capacity']===52);
+    verify($tile['MinPercent']===10);
 }
+$model->settings['MinPercent']=25;
+$html=$model->GetVisualizationTile();
+verify(str_contains($html,'"MinPercent":25') && str_contains($html,'data:image/webp;base64,UklGR'));
+verify(!str_contains($html,'__PERLA_WEBP__'));
+$model->settings['MinPercent']=10;
 $model->settings+=['ScaleHeight'=>56,'ScaleMax'=>16,'ScaleCapacity'=>'32,5'];
 $scale=new ReflectionMethod(BWTPerla::class,'saltScale');
 verify($scale->invoke($model)===['ScaleHeight'=>56,'ScaleMax'=>30,'Capacity'=>52.5,'Casa22'=>true]);
