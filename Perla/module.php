@@ -162,6 +162,16 @@ class BWTPerla extends IPSModuleStrict
 
     private static function presentation(string $id,bool $known=true): array
     {
+        if (in_array($id,['Alarm','Low'],true)) {
+            return [
+                'PRESENTATION'=>VARIABLE_PRESENTATION_ENUMERATION,
+                'DISPLAY'=>0,
+                'OPTIONS'=>json_encode([
+                    ['Value'=>false,'Caption'=>'Salz OK','Color'=>-1],
+                    ['Value'=>true,'Caption'=>'Salz nachfüllen','Color'=>-1]
+                ],JSON_THROW_ON_ERROR)
+            ];
+        }
         if (in_array($id,['Updated','RefillAt','LastRegenAt'],true)) {
             if (!$known) return [
                 'PRESENTATION'=>VARIABLE_PRESENTATION_VALUE_PRESENTATION,

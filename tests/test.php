@@ -35,9 +35,18 @@ verify($full['Salt']===52.5 && $full['Level']===100.0);
 verify($v['Firmware']==='2.21' && $v['Dose']===1.98);
 try { PerlaClient::decode(''); verify(false); } catch(RuntimeException $e) {verify(str_contains($e->getMessage(),'Status'));}
 const VARIABLE_PRESENTATION_VALUE_PRESENTATION='value';
+const VARIABLE_PRESENTATION_ENUMERATION='enumeration';
 const VARIABLE_PRESENTATION_DATE_TIME='date';
 const VARIABLE_TEMPLATE_DATE_TIME_WITH_SECONDS='timestamp';
 $view=new ReflectionMethod(BWTPerla::class,'presentation');
+foreach (['Alarm','Low'] as $ident) {
+    $config=$view->invoke(null,$ident);
+    verify($config['PRESENTATION']==='enumeration' && $config['DISPLAY']===0);
+    $options=json_decode($config['OPTIONS'],true,512,JSON_THROW_ON_ERROR);
+    verify(array_column($options,'Value')===[false,true]);
+    verify(array_column($options,'Caption')===['Salz OK','Salz nachfüllen']);
+}
+verify($view->invoke(null,'Offline')['PRESENTATION']==='value');
 foreach (['Salt'=>' kg','Level'=>' %','RSSI'=>' dBm','Days'=>' Tage'] as $ident=>$unit) {
     $config=$view->invoke(null,$ident);
     verify($config['PRESENTATION']==='value' && $config['SUFFIX']===$unit);
