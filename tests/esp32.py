@@ -9,7 +9,7 @@ from unittest.mock import patch, create_autospec, AsyncMock
 from aioesphomeapi import APIClient
 from aioesphomeapi.model import BluetoothProxyFeature, BluetoothLEAdvertisement
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dietpi"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "raspberrypi"))
 import perla
 
 ADDRESS = "aa:bb:cc:dd:ee:ff"

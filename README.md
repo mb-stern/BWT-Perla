@@ -28,8 +28,24 @@ Wähle **einen** Weg pro Anlage und [richte anschliessend die Instanz ein](#symc
 
 **Verbindung** · Symcon → BWT-Dienst auf dem Raspberry Pi → Bluetooth LE → Perla
 
-1. Den Pi mit DietPi ins lokale Netzwerk aufnehmen und in der Nähe der Perla aufstellen. Die folgenden Befehle in einer SSH-Sitzung als `root` ausführen. Bei einem bestehenden Pi mit Zigbee2MQTT kann der Zigbee-Stick am USB-Anschluss bleiben.
-2. Falls das integrierte Bluetooth deaktiviert ist, in `dietpi-config` unter **Advanced Options** Bluetooth aktivieren. Falls DietPi einen Neustart verlangt, diesen bei einem bereits verwendeten Pi passend einplanen.
+### Welche Raspberry-Pi-Modelle eignen sich?
+
+Wenn bereits ein Pi in Bluetooth-Reichweite läuft, prüfe zuerst, ob er die Perla beim [Empfangstest](#bluetooth-und-empfang-prüfen) findet. Für den BWT-Dienst brauchst du Linux mit systemd, BlueZ ab 5.55 und Python ab 3.11 mit venv und Bleak. Die folgenden Installationsbefehle verwenden `apt`.
+
+| Modell | Bluetooth LE | Praxistest mit der Perla |
+| --- | --- | --- |
+| [Raspberry Pi 3 Model B+](https://www.raspberrypi.com/products/raspberry-pi-3-model-b-plus/) | Eingebaut | Erfolgreich mit DietPi |
+| [Pi 3 Model A+](https://www.raspberrypi.com/products/raspberry-pi-3-model-a-plus/), [Pi 3 Model B](https://www.raspberrypi.com/products/raspberry-pi-3-model-b/) | Eingebaut | Ausstehend |
+| [Pi 4 Model B](https://www.raspberrypi.com/products/raspberry-pi-4-model-b/), [Pi 5](https://www.raspberrypi.com/products/raspberry-pi-5/) | Eingebaut | Ausstehend |
+| [Pi Zero W](https://www.raspberrypi.com/products/raspberry-pi-zero-w/), [Pi Zero 2 W](https://www.raspberrypi.com/products/raspberry-pi-zero-2-w/) | Eingebaut | Ausstehend |
+| Pi 1, Pi 2 und Pi Zero ohne W | Externer USB-Bluetooth-LE-Adapter mit BlueZ-Unterstützung erforderlich | Ausstehend |
+
+Bei weiteren Modellen gelten dieselben Voraussetzungen. Ein USB-Zigbee-Stick ersetzt keinen Bluetooth-Adapter. Ein Pi mit integriertem Bluetooth kann den Zigbee-Stick weiterhin über USB nutzen.
+
+### Bluetooth und Empfang prüfen
+
+1. Den Raspberry Pi ins lokale Netzwerk aufnehmen und in der Nähe der Perla aufstellen. Die folgenden Befehle in einer SSH-Sitzung als `root` ausführen.
+2. Das integrierte Bluetooth aktivieren. Bei einem bereits genutzten Pi einen eventuell nötigen Neustart einplanen.
 3. Die Bluetooth-Werkzeuge installieren und den Adapter prüfen.
 
 ```sh
@@ -43,7 +59,7 @@ bluetoothctl power on
 bluetoothctl show
 ```
 
-Der Dienst sollte `active` und der Controller `Powered: yes` melden. Bei `No default controller available` zuerst `bluetoothctl list` prüfen. Bleibt die Liste leer, die Bluetooth-Einstellung in DietPi und die für das Pi-Modell benötigte Firmware prüfen. Erst fortfahren, wenn ein Controller vorhanden ist.
+Der Dienst sollte `active` und der Controller `Powered: yes` melden. Bei `No default controller available` zuerst `bluetoothctl list` prüfen. Bleibt die Liste leer, die Bluetooth-Einstellungen des Systems und die für das Pi-Modell benötigte Firmware prüfen. Erst fortfahren, wenn ein Controller vorhanden ist.
 
 **Empfang testen.** Eine bestehende Verbindung der BWT-App zur Perla trennen. Anschliessend 20 Sekunden suchen.
 
@@ -57,7 +73,7 @@ Weiter mit [BWT-Dienst installieren](#bwt-dienst-installieren).
 
 ## BWT-Dienst installieren
 
-Nur für Variante A auf dem Raspberry Pi mit systemd als `root` ausführen. Die Befehle setzen DietPi oder ein Debian-basiertes System voraus. Benötigt werden Python ab 3.11 und für den direkten Empfang über den Pi BlueZ ab 5.55.
+Nur für Variante A auf dem Raspberry Pi mit systemd als `root` ausführen. Die Installationsbefehle verwenden `apt` und sind für Debian-basierte Systeme wie Raspberry Pi OS ausgelegt. Benötigt werden Python ab 3.11 und für den direkten Empfang über den Pi BlueZ ab 5.55.
 
 ### Python und Dienstdateien vorbereiten
 
@@ -74,11 +90,11 @@ python3 -m venv /opt/bwt-perla &&
 /opt/bwt-perla/bin/python -m pip install bleak
 ```
 
-Für die Erstinstallation und für Dienstupdates beide Dateien gemeinsam aus `development` laden und vor dem Ausführen prüfen.
+Für die Erstinstallation und für Dienstupdates beide Dateien aus dem Ordner [raspberrypi](raspberrypi) auf `development` laden und vor dem Ausführen prüfen. Der Installationspfad auf dem Pi bleibt `/opt/bwt-perla`. Bestehende Installationen benötigen wegen der Umbenennung kein Update.
 
 ```sh
 mkdir -p /opt/bwt-perla/source && cd /opt/bwt-perla/source &&
-base=https://raw.githubusercontent.com/mb-stern/BWT-Perla/development/dietpi &&
+base=https://raw.githubusercontent.com/mb-stern/BWT-Perla/development/raspberrypi &&
 curl -fsS "$base/perla.py" -o perla.py &&
 curl -fsS "$base/install.sh" -o install.sh
 ```
@@ -228,7 +244,7 @@ esphome run bwt-proxy.yaml
 
 | Meldung oder Beobachtung | Was prüfen? |
 | --- | --- |
-| Kein Controller auf dem Pi | Bluetooth in DietPi aktivieren und `rfkill list bluetooth` sowie `bluetoothctl show` prüfen. |
+| Kein Controller auf dem Pi | Bluetooth auf dem Pi aktivieren und `rfkill list bluetooth` sowie `bluetoothctl show` prüfen. |
 | ESP32 nicht erreichbar | WLAN, ESP32-Adresse und TCP 6053 vom Symcon-Server zum ESP32 prüfen. Bei Problemen mit `.local` die IPv4-Adresse verwenden. |
 | Verschlüsselte Verbindung fehlgeschlagen | ESPHome-API-Schlüssel und aktive Verschlüsselung prüfen. Das WLAN-Passwort und der Pi-Dienstschlüssel sind dafür ungeeignet. |
 | Sodium fehlt | Verfügbarkeit in der PHP-Laufzeit von Symcon prüfen. Bis dahin den Raspberry Pi als Empfänger verwenden. |

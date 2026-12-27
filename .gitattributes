@@ -1,2 +1,2 @@
-dietpi/*.sh text eol=lf
-dietpi/*.py text eol=lf
+raspberrypi/*.sh text eol=lf
+raspberrypi/*.py text eol=lf
