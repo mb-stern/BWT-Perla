@@ -182,7 +182,7 @@ Die früheren Variablen aus dem Tagesspeicher werden nicht mehr aktualisiert. Di
 
 Bestehende Variablen bleiben im Objektbaum und können veraltete Werte zeigen. Nicht mehr benötigte Variablen wie „Füllstand laut BWT-App“ bei Bedarf nach dem Update manuell entfernen. Vorher Verknüpfungen und Archivdaten prüfen. Das Modul löscht keine Variablen und ändert keine Archivdaten oder Aufzeichnungseinstellungen.
 
-Für künftige Zeitreihen die Aufzeichnung der gewünschten aktuellen Variablen in Symcon aktivieren, beispielsweise für „Salzvorrat Gerät“. Die Berechnung des Jahresverbrauchs funktioniert unabhängig davon.
+Für künftige Zeitreihen die Aufzeichnung der gewünschten aktuellen Variablen in Symcon aktivieren, beispielsweise für „Salzvorrat laut Gerät“. Die Berechnung des Jahresverbrauchs funktioniert unabhängig davon.
 
 ## Variablen auswählen
 

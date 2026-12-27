@@ -70,7 +70,19 @@ verify(count($objects)===22 && isset($objects['Capacity']) && !isset($objects['S
 $f->pi=true;
 $f->ApplyChanges();
 verify(count($objects)===22 && isset($objects['WaterSinceCycle']) && !isset($objects['RefillAt']));
-verify($names[$objects['Capacity']]==='Kapazität laut Gerät');
+$expectedNames=[
+    'Salt'=>'Salzvorrat laut Gerät',
+    'Level'=>'Salzfüllstand berechnet',
+    'Capacity'=>'Salzkapazität laut Gerät',
+    'Dose'=>'Salzbedarf je voller Regeneration',
+    'Alarm'=>'Salzalarm laut Gerät',
+    'Updated'=>'Letzte erfolgreiche Aktualisierung',
+    'Annual'=>'Salzverbrauch laufendes Jahr (geschätzt)',
+    'LastRegenAt'=>'Letzte Regeneration (geschätzt)',
+    'Regenerating'=>'Regeneration letzte Viertelstunde',
+    'QuarterPower'=>'Stromunterbrechung letzte Viertelstunde',
+];
+foreach ($expectedNames as $id=>$label) verify($names[$objects[$id]]===$label);
 $names=[$objects['WaterSinceCycle']=>'Wasser ab markiertem Intervall',$objects['LastRegenAt']=>'Letzte Regeneration (markiertes Intervall ab)'];
 $names[$objects['Capacity']]='Kapazität laut Gerät (ganze kg)';
 $f->ApplyChanges();

@@ -6,7 +6,7 @@ require_once __DIR__.'/Pi.php';
 class BWTPerla extends IPSModuleStrict
 {
     private const FIELDS = [
-        'Salt'=>['Float','Salzvorrat Gerät'], 'Level'=>['Float','Füllstand berechnet'],
+        'Salt'=>['Float','Salzvorrat laut Gerät'], 'Level'=>['Float','Salzfüllstand berechnet'],
         'RawSalt'=>['Integer','Salzrohwert'],
         'CycleSalt'=>['String','Salzvergleich bei letzter Regeneration'],
         'SaltEvent'=>['String','Letzte Änderung des Salzvorrats'],
@@ -14,14 +14,14 @@ class BWTPerla extends IPSModuleStrict
         'MinSalt'=>['Float','Niedrigster beobachteter Salzvorrat'],
         'LastRise'=>['Float','Letzte Zunahme des Salzvorrats'],
         'LastDrop'=>['Float','Letzte Abnahme des Salzvorrats'],
-        'Capacity'=>['Integer','Kapazität laut Gerät'], 'Dose'=>['Float','Solldosis je voller Regeneration'],
-        'Alarm'=>['Boolean','Salzalarm Gerät'], 'Low'=>['Boolean','Salzmangel berechnet'],
+        'Capacity'=>['Integer','Salzkapazität laut Gerät'], 'Dose'=>['Float','Salzbedarf je voller Regeneration'],
+        'Alarm'=>['Boolean','Salzalarm laut Gerät'], 'Low'=>['Boolean','Salzmangel berechnet'],
         'Days'=>['Integer','Reichweite geschätzt'], 'Short'=>['Boolean','Geringe Reichweite berechnet'],
         'Firmware'=>['String','Firmware'], 'Radio'=>['String','Bluetooth-Firmware'],
         'RSSI'=>['Integer','Letztes Bluetooth-Signal'], 'Status'=>['String','Kommunikationsstatus'],
-        'Offline'=>['Boolean','Kommunikation gestört'], 'Updated'=>['Integer','Letzter Erfolg'],
+        'Offline'=>['Boolean','Kommunikation gestört'], 'Updated'=>['Integer','Letzte erfolgreiche Aktualisierung'],
         'Local'=>['Float','Lokaler Salzvorrat berechnet'], 'History'=>['String','Lokales Salzprotokoll'],
-        'Annual'=>['Float','Salzverbrauch laufendes Jahr geschätzt'],
+        'Annual'=>['Float','Salzverbrauch laufendes Jahr (geschätzt)'],
         'Years'=>['String','Jahresverbrauch geschätzt'], 'DayIndex'=>['Integer','Tagesindex'],
         'QuarterIndex'=>['Integer','Viertelstundenindex'], 'Details'=>['String','Bluetooth-JSON']
     ];
@@ -37,11 +37,11 @@ class BWTPerla extends IPSModuleStrict
         'WaterYesterday'=>['Integer','Wasser gestern'],
         'WaterWeek'=>['Integer','Wasser letzte sieben abgeschlossene Tage'],
         'DailyMean'=>['Float','Tagesmittel Wasser (bis 30 Tage)'],
-        'Regenerating'=>['Boolean','Regeneration in der letzten Viertelstunde erkannt'],
+        'Regenerating'=>['Boolean','Regeneration letzte Viertelstunde'],
         'CyclesToday'=>['Integer','Regenerationen heute'],
-        'QuarterPower'=>['Boolean','Stromunterbrechung in der letzten Viertelstunde erkannt'],
+        'QuarterPower'=>['Boolean','Stromunterbrechung letzte Viertelstunde'],
         'PowerCutsToday'=>['Integer','Stromunterbrechungen heute'],
-        'LastRegenAt'=>['Integer','Letzte Regeneration (Zeitpunkt ca.)'],
+        'LastRegenAt'=>['Integer','Letzte Regeneration (geschätzt)'],
         'LastCycleSalt'=>['Float','Salzverbrauch letzte Regeneration (geschätzt)'],
         'CycleAverage'=>['Float','Mittlerer Wasserverbrauch zwischen Regenerationen'],
         'CycleWindow'=>['Integer','Regenerationen im Zeitfenster'],
