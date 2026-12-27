@@ -119,9 +119,14 @@ Beide sind Vorschläge auf Basis der verfügbaren ESPHome-Konfigurationen. Der r
 
 ### Fertige Proxy-Firmware
 
-Eine eigene BWT-Firmware ist nicht erforderlich. Auf der Seite [ESPHome Ready-Made Projects · Bluetooth](https://esphome.io/projects/?type=bluetooth) gibt es fertige Projekte. Mit einem USB-Datenkabel in einem Browser mit Web Serial (z. B. Chrome oder Edge) das zum Board passende Bluetooth-Proxy-Projekt auswählen, die Firmware installieren und WLAN einrichten. Das Flashen ersetzt die vorhandene Firmware.
+Für den **M5Stack ATOM Lite mit klassischem ESP32** und das **ESP32-WROOM-32 DevKit** passt die Variante **Generic ESP32**. Die folgenden Links gelten nur für den klassischen ESP32. Für den ATOM S3 oder ESP32-C3 eine passende andere Variante wählen.
 
-**Vor der ersten Abfrage den API-Schlüssel prüfen.** Die Standardprojekte enthalten nicht zwingend einen persönlichen API-Schlüssel. Ist die API bereits verschlüsselt und der Schlüssel bekannt, direkt mit [Symcon einrichten](#symcon-einrichten) fortfahren. Andernfalls die folgende Konfiguration mit eigenem Schlüssel verwenden. Das Modul akzeptiert ausschliesslich verschlüsselte Verbindungen. Auf einem bereits in Home Assistant verwendeten Proxy kann die Symcon-Abfrage das bestehende Bluetooth-Abonnement verdrängen. Für die Perla möglichst einen eigenen Proxy verwenden.
+- **[Aktuelle Firmware im Browser installieren](https://esphome.io/projects/?type=bluetooth)** – Chrome oder Edge öffnen, das Board per USB-Datenkabel anschliessen und **Bluetooth proxy → Generic ESP32** wählen. Anschliessend das WLAN einrichten. Das Flashen ersetzt die vorhandene Firmware.
+- **[Fertige Firmware direkt herunterladen (.factory.bin, Version 26.10.1)](https://firmware.esphome.io/bluetooth-proxy/esp32-generic/26.10.1/esp32-bluetooth-proxy-esp32.factory.bin)** – für die Erstinstallation per USB ab Adresse `0x0`. Die Datei ist im [offiziellen Firmware-Manifest](https://firmware.esphome.io/bluetooth-proxy/esp32-generic/manifest.json) für `chipFamily: ESP32` aufgeführt. Der Browser-Installer benötigt keinen separaten Download.
+
+**Für Symcon ist ein persönlicher ESPHome-API-Schlüssel erforderlich.** Die fertige Standardfirmware enthält keinen persönlichen Schlüssel. Wer den Proxy neu für Symcon einrichtet, kann direkt mit [ESPHome mit eigenem Schlüssel einrichten](#esphome-mit-eigenem-schlüssel-einrichten) beginnen und spart sich das vorherige Flashen der Standardfirmware. Ist die API bereits verschlüsselt und der Schlüssel bekannt, direkt mit [Symcon einrichten](#symcon-einrichten) fortfahren.
+
+Auf einem bereits in Home Assistant verwendeten Proxy kann die Symcon-Abfrage das bestehende Bluetooth-Abonnement verdrängen. Für die Perla möglichst einen eigenen Proxy verwenden.
 
 ### ESPHome mit eigenem Schlüssel einrichten
 
