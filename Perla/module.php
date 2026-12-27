@@ -14,7 +14,7 @@ class BWTPerla extends IPSModuleStrict
         'CycleWindow'=>'Regenerationsstarts im Zeitfenster',
         'CycleQuarter'=>['Letzter Regenerationsstart (Viertelstundenindex)','Letzte Regenerationsmarkierung (Viertelstundenindex)'],
         'WaterSinceCycle'=>['Wasser seit Regenerationsbeginn','Wasser ab markiertem Intervall'],
-        'Capacity'=>['Maximale Kapazität','Maximale Kapazität (kg)'],
+        'Capacity'=>['Maximale Kapazität','Maximale Kapazität (kg)','Kapazität laut Gerät (ganze kg)'],
         'Dose'=>'Salz je Regeneration',
     ];
 
@@ -27,7 +27,7 @@ class BWTPerla extends IPSModuleStrict
         'MinSalt'=>['Float','Niedrigster beobachteter Salzvorrat'],
         'LastRise'=>['Float','Letzte Zunahme des Salzvorrats'],
         'LastDrop'=>['Float','Letzte Abnahme des Salzvorrats'],
-        'Capacity'=>['Integer','Kapazität laut Gerät (ganze kg)'], 'Dose'=>['Float','Solldosis je voller Regeneration'],
+        'Capacity'=>['Integer','Kapazität laut Gerät'], 'Dose'=>['Float','Solldosis je voller Regeneration'],
         'Alarm'=>['Boolean','Salzalarm Gerät'], 'Low'=>['Boolean','Salzmangel berechnet'],
         'Days'=>['Integer','Reichweite geschätzt'], 'Short'=>['Boolean','Geringe Reichweite berechnet'],
         'Firmware'=>['String','Firmware'], 'Radio'=>['String','Bluetooth-Firmware'],
