@@ -6,16 +6,21 @@ Das Modul liest die BWT AQA Perla lokal über einen Raspberry Pi oder einen ESP3
 
 [![Mit PayPal unterstützen](https://img.shields.io/badge/PayPal-Spenden-0070BA?logo=paypal&logoColor=white)](https://paypal.me/mbstern)
 
-## Welcher Bluetooth-Empfänger passt?
+## Zwei Kommunikationswege zur Perla
 
-Steht ein Raspberry Pi mit Bluetooth LE in der Nähe der Perla, ist **Variante A** der einfachste Weg. Ohne zusätzlichen Linux-Rechner empfiehlt sich ein **ESP32** neben der Anlage.
+**Läuft bereits ein Raspberry Pi in Bluetooth-Reichweite der Perla?** Dann kannst du ihn weiterverwenden, sofern er die Voraussetzungen unten erfüllt. Ein am USB-Anschluss betriebener Zigbee-Stick kann angeschlossen bleiben. Läuft der BWT-Dienst bereits, sind für die neue ESP32-Option keine Änderungen nötig.
 
-| Variante | Bei der Perla | Verbindung zu Symcon | In Symcon auswählen |
-| --- | --- | --- | --- |
-| [A · Raspberry Pi](#a-raspberry-pi-vorbereiten) | Raspberry Pi mit Bluetooth LE | BWT-Dienst auf demselben Pi | Raspberry Pi |
-| [B · ESP32](#b-esp32-vorbereiten) | ESP32 mit WLAN und Bluetooth LE | Direkt über ESPHome | ESP32 (ESPHome) |
+**Du möchtest einen eigenen Bluetooth-Empfänger neben der Perla?** Dafür eignet sich der M5Stack ATOM Lite. Er braucht im Betrieb nur Strom und WLAN. Symcon spricht ihn direkt an. Ein Raspberry Pi oder ein zusätzlicher Linux-Rechner ist dafür nicht erforderlich.
 
-Richte **eine** der beiden Varianten ein. [Verbinde anschliessend Symcon](#symcon-einrichten). Beide Wege liefern dieselben Berechnungen. Home Assistant, MQTT und eine Cloud sind für den Betrieb nicht erforderlich. Symcon kann auf einem anderen Rechner laufen.
+| | [A · Vorhandener Raspberry Pi](#a-raspberry-pi-vorbereiten) | [B · ESP32 mit ESPHome](#b-esp32-vorbereiten) |
+| --- | --- | --- |
+| Verbindung | Symcon → BWT-Dienst auf dem Pi → Bluetooth LE → Perla | Symcon → ESP32 → Bluetooth LE → Perla |
+| Voraussetzungen | Bluetooth LE, Linux mit systemd und BlueZ, Python ab 3.11 mit venv und Bleak. Getestet mit Pi 3 B+ und DietPi. | ATOM Lite mit klassischem ESP32, 2,4-GHz-WLAN und USB-Stromversorgung. Symcon benötigt 64-Bit-PHP mit Sodium. |
+| Lokales Netzwerk | Pi per LAN oder WLAN, HTTP über TCP 8765 im vertrauenswürdigen Heimnetz | Verschlüsselte ESPHome-API über TCP 6053 |
+| Einmalige Einrichtung | [Dienst per SSH installieren](#a-raspberry-pi-vorbereiten) | [Firmware per USB installieren](#atom-lite-per-usb-installieren) |
+| Auswahl in Symcon | **Raspberry Pi** | **ESP32 (ESPHome)** |
+
+Wähle **einen** Weg pro Anlage und [richte anschliessend die Instanz ein](#symcon-einrichten). Nur der Bluetooth-Empfänger muss in Funkreichweite der Perla stehen. Der Symcon-Server kann auf einem anderen Rechner im Netzwerk laufen. Beide Wege verwenden dieselben Berechnungen und benötigen weder Home Assistant noch MQTT oder eine Cloud. Die genannten Ports nur im lokalen Netzwerk verwenden.
 
 **Kompatibilität.** Der Empfang mit Raspberry Pi 3 B+, DietPi und einer BWT AQA Perla mit Bluetooth-Namen **BWT Casa 22L**, Gerätename **PERLA BLUE** und Firmware **2.21** wurde an einer realen Anlage geprüft. Das Modul gibt den E2-Abruf nur für Firmware 2.21 mit 52 kg gemeldeter Kapazität und einem Salzrohwert bis 210000 frei. Ein Treffer bei der Suche allein bestätigt die Kompatibilität noch nicht. Die ESP32-Anbindung wurde mit simulierten Bluetooth-Antworten getestet. Ein Praxistest am ESP32 steht noch aus.
 
@@ -112,14 +117,29 @@ Der PHP-Client im Modul steuert den [ESPHome Bluetooth Proxy](https://esphome.io
 
 | Empfehlung | Was wird benötigt? | Firmware |
 | --- | --- | --- |
-| **[M5Stack ATOM Lite ESP32](https://www.digitec.ch/de/s1/product/m5stack-atom-lite-esp32-entwicklungsboard-kit-13520491)** | Kompaktes Gerät mit Gehäuse, USB-C-Datenkabel, USB-Stromversorgung und 2,4-GHz-WLAN. Erste Wahl für einen eigenen Proxy neben der Perla. | [Offizielle Konfiguration für ATOM Lite](https://github.com/esphome/bluetooth-proxies/blob/main/m5stack/m5stack-atom-lite.yaml) |
+| **[M5Stack ATOM Lite ESP32](https://www.digitec.ch/de/s1/product/m5stack-atom-lite-esp32-entwicklungsboard-kit-13520491)** | Kompaktes Gerät mit Gehäuse, USB-C-Datenkabel, USB-Stromversorgung und 2,4-GHz-WLAN. Erste Wahl für einen eigenen Proxy neben der Perla. | [USB-Installation für Symcon](#atom-lite-per-usb-installieren) |
 | **ESP32-DevKit mit ESP32-WROOM-32** | Alternative als offene Platine. Je nach Board passendes USB-Datenkabel, Stromversorgung und Gehäuse einplanen. | [Offizielle Konfiguration für Generic ESP32](https://github.com/esphome/bluetooth-proxies/blob/main/esp32-generic/esp32-generic.yaml) |
 
 Beide sind Vorschläge auf Basis der verfügbaren ESPHome-Konfigurationen. Der reale Test mit der Perla steht noch aus. Ein WEMOS D1 mini mit ESP8266 hat kein Bluetooth LE. Bei anderen Boards die [ESP32-Variante](https://esphome.io/components/esp32/) prüfen.
 
-### Fertige Proxy-Firmware
+### ATOM Lite per USB installieren
 
-Für den **M5Stack ATOM Lite mit klassischem ESP32** und das **ESP32-WROOM-32 DevKit** passt die Variante **Generic ESP32**. Die folgenden Links gelten nur für den klassischen ESP32. Für den ATOM S3 oder ESP32-C3 eine passende andere Variante wählen.
+Für den **M5Stack ATOM Lite (C008, ESP32-PICO-D4)** gibt es eine [fertige USB-Firmware](https://raw.githubusercontent.com/mb-stern/BWT-Perla/development/esp32/atom-lite.factory.bin) auf Basis von ESPHome. Die [Konfiguration](esp32/atom-lite.yaml) enthält einen aktiven Bluetooth-Proxy und die Einrichtung per USB. Der ESP32 erzeugt beim ersten Start einen eigenen API-Schlüssel und speichert ihn im Flash. Die öffentliche Datei enthält weder einen gemeinsamen Schlüssel noch WLAN-Zugangsdaten. Für die Installation genügen ein Computer mit Chrome oder Edge, ein USB-C-Datenkabel und ein 2,4-GHz-WLAN.
+
+> **Teststand:** Der Praxistest mit ATOM Lite und Perla steht noch aus. Diese Datei ist ausschliesslich für den klassischen ATOM Lite vorgesehen. ATOM S3, ATOM Echo und andere Boards haben eine andere Ausstattung.
+
+1. **Datei herunterladen.** Die oben verlinkte USB-Firmware lokal speichern. Die Datei heisst `atom-lite.factory.bin`. Die [SHA-256-Prüfsumme](esp32/SHA256SUMS) steht zum Vergleich bereit. Unter Windows zeigt `Get-FileHash .\atom-lite.factory.bin` in PowerShell im Downloadordner den Hash der Datei an.
+2. **Verbinden.** ATOM Lite über USB anschliessen. [ESPHome Web](https://web.esphome.io/) am Computer öffnen, **Connect** anklicken und den seriellen Anschluss des ATOM Lite auswählen. Falls kein Anschluss erscheint, zuerst ein anderes Datenkabel versuchen und den USB-Treiber prüfen.
+3. **Installieren.** **Install** wählen, die heruntergeladene `.bin` öffnen und die Installation bestätigen. Die bisherige Firmware wird ersetzt. Bei einer Erstinstallation auf einem neuen Gerät den Flash vollständig löschen, falls diese Option angeboten wird. Dabei gehen gespeicherte Einstellungen und frühere Schlüssel verloren. USB bis zum Abschluss angeschlossen lassen.
+4. **WLAN einrichten.** Nach dem Neustart bei Bedarf erneut **Connect** wählen. Unter **Connect to Wi-Fi** das 2,4-GHz-Netz auswählen und das WLAN-Passwort eingeben. Die IPv4-Adresse im Router beim Gerät `bwt-atom-lite-…` nachsehen und möglichst reservieren.
+5. **Schlüssel auslesen.** In ESPHome Web die Protokollansicht **Logs & Console** öffnen. Die grosse Taste auf der Oberseite mindestens zwei Sekunden gedrückt halten. Den Wert hinter `Symcon API-Key:` vollständig kopieren, einschliesslich des letzten `=`. Bei Bedarf die Taste loslassen und erneut drücken. Der Schlüssel bleibt nach einem Neustart erhalten. Wer das Gerät per USB anschliesst und die Taste drückt, kann ihn auslesen. Konsolenprotokolle mit dem Schlüssel privat halten.
+6. **In Symcon testen.** Den ATOM Lite neben der Perla mit Strom versorgen. In der BWT-Instanz **ESP32 (ESPHome)** wählen, IPv4-Adresse und API-Schlüssel eintragen. Bei einer bereits gespeicherten Perla die Änderungen übernehmen und **Jetzt aktualisieren** wählen. Bei einer neuen Anlage zuerst **AQA suchen** und die Anlage auswählen. Für den Rückwechsel bleiben die Raspberry-Pi-Einstellungen gespeichert.
+
+**Updates und Eigenbau.** Die Firmware wird über USB aktualisiert. Wer sie selbst erstellen möchte, kann mit ESPHome 2026.12.2 im Projektordner `esphome compile esp32/atom-lite.yaml` ausführen. Die bereitgestellte Datei stammt aus [diesem geprüften Build](https://github.com/mb-stern/BWT-Perla/actions/runs/52094700353). Der [GitHub-Build](.github/workflows/atom-lite.yml) erzeugt die USB-Datei und die Prüfsumme als Artefakt. Nach vollständigem Löschen des Flash müssen WLAN und der neu erzeugte Schlüssel erneut eingerichtet werden.
+
+### Alternative für andere klassische ESP32-Boards
+
+Für das **ESP32-WROOM-32 DevKit** passt die Variante **Generic ESP32**. Für die oben beschriebene Tastenfunktion ist die ATOM-Lite-Projektfirmware erforderlich. Die folgenden Links gelten nur für den klassischen ESP32. Für den ATOM S3 oder ESP32-C3 eine passende andere Variante wählen.
 
 - **[Aktuelle Firmware im Browser installieren](https://esphome.io/projects/?type=bluetooth)** – Chrome oder Edge öffnen, das Board per USB-Datenkabel anschliessen und **Bluetooth proxy → Generic ESP32** wählen. Anschliessend das WLAN einrichten. Das Flashen ersetzt die vorhandene Firmware.
 - **[Fertige Firmware direkt herunterladen (.factory.bin, Version 26.10.1)](https://firmware.esphome.io/bluetooth-proxy/esp32-generic/26.10.1/esp32-bluetooth-proxy-esp32.factory.bin)** – für die Erstinstallation per USB ab Adresse `0x0`. Die Datei ist im [offiziellen Firmware-Manifest](https://firmware.esphome.io/bluetooth-proxy/esp32-generic/manifest.json) für `chipFamily: ESP32` aufgeführt. Der Browser-Installer benötigt keinen separaten Download.
@@ -196,7 +216,7 @@ esphome run bwt-proxy.yaml
 | --- | --- | --- |
 | Bluetooth-Verbindung | Raspberry Pi | ESP32 (ESPHome) |
 | Hostname oder IPv4 | Adresse des Pi | Adresse des ESP32 |
-| Schlüssel | BWT-Dienstschlüssel aus `/etc/bwt-perla.env` | ESPHome-API-Schlüssel aus `api.encryption.key` bzw. `bwt_api_key` in `secrets.yaml` |
+| Schlüssel | BWT-Dienstschlüssel aus `/etc/bwt-perla.env` | ATOM Lite mit Projektfirmware → Taste zwei Sekunden halten und `Symcon API-Key` über USB auslesen. Eigene ESPHome-Konfiguration → `api.encryption.key` |
 | Verbindung | HTTP, TCP 8765 | ESPHome Native API mit Noise, TCP 6053 |
 
 3. Eine bestehende BWT-App-Verbindung trennen und **AQA suchen** drücken. Ein einzelner Treffer wird vorausgewählt. Bei mehreren Treffern die passende Anlage anhand des Namens und der Bluetooth-Adresse auswählen.
