@@ -3,6 +3,7 @@ declare(strict_types=1);
 // Standalone PHP test. No Symcon installation or network required.
 class IPSModuleStrict {
     public function ApplyChanges(): void {}
+    public function readingForTest($id){return (new ReflectionMethod(BWTPerla::class,'reading'))->invoke($this,$id);}
     public int $InstanceID=1;
     public array $vars=[], $attr=['Selected'=>'null','InternalValues'=>'{}','Ledger'=>'{}','Saved'=>'{}','Names'=>'{}','Device'=>''];
     public function ReadPropertyBoolean($id){return true;}
@@ -72,18 +73,18 @@ $m->vars=$v;
 $method=new ReflectionMethod($m,'account');
 $method->invoke($m,$v);
 $m->RequestAction('Add',10);
-verify($m->vars['Salt']===38.305 && $m->vars['Local']===48.305);
+verify($m->vars['Salt']===38.305 && $m->readingForTest('Local')===48.305);
 try {$m->RequestAction('Add',25);verify(false);} catch(InvalidArgumentException $e){}
 $m->RequestAction('Full',0);
-verify($m->vars['Local']===52.0);
+verify($m->readingForTest('Local')===52.0);
 $m->RequestAction('Correct',20);
 $v['Salt']-=1.98;
 $v['RawSalt']-=7920;
 $method->invoke($m,$v);
 $method->invoke($m,$v);
-verify($m->vars['Annual']===1.98 && $m->vars['Local']===18.02);
-verify(count(json_decode($m->vars['History']))===3);
-$changes=json_decode($m->vars['SaltChanges'],true);
+verify($m->vars['Annual']===1.98 && $m->readingForTest('Local')===18.02);
+verify(count(json_decode($m->readingForTest('History')))===3);
+$changes=json_decode($m->readingForTest('SaltChanges'),true);
 verify(count($changes)===2 && $changes[1]['delta']===-1.98 && $changes[1]['before']===38.305);
 
 // Vor dem Update wurde der Wechsel auf Stufe 3 als Verbrauch gezählt.
@@ -97,22 +98,22 @@ $old->vars=$low;
 $old->attr['Ledger']=json_encode($legacy);
 foreach ([1,2] as $pass) {
     $method->invoke($old,$low);
-    verify(str_starts_with($old->vars['CycleSalt'],'Noch kein E1-Vergleich'));
-    verify($old->vars['Annual']===0.0 && $old->vars['Days']===-1 && $old->vars['LastDrop']===-1.0);
-    verify($old->vars['Local']===38.305 && $old->vars['Salt']===5.25);
-    verify(json_decode($old->vars['SaltChanges'],true)[0]['correction']===true);
+    verify(str_starts_with($old->readingForTest('CycleSalt'),'Noch kein E1-Vergleich'));
+    verify($old->vars['Annual']===0.0 && $old->readingForTest('Days')===-1 && $old->readingForTest('LastDrop')===-1.0);
+    verify($old->readingForTest('Local')===38.305 && $old->vars['Salt']===5.25);
+    verify(json_decode($old->readingForTest('SaltChanges'),true)[0]['correction']===true);
 }
 $legacy['years'][$year]=$legacy['used']=35.035;
 $legacy['local']=20;
 $legacy['log'][]=['date'=>date('c',time()+10),'action'=>'Correct'];
 $old->attr['Ledger']=json_encode($legacy);
 $method->invoke($old,$low);
-verify($old->vars['Annual']===1.98 && $old->vars['Local']===20.0);
+verify($old->vars['Annual']===1.98 && $old->readingForTest('Local')===20.0);
 $method->invoke($m,$low);
-verify($m->vars['Annual']===1.98 && $m->vars['Local']===18.02);
+verify($m->vars['Annual']===1.98 && $m->readingForTest('Local')===18.02);
 $method->invoke($m,array_replace($low,['Salt'=>3.27,'RawSalt'=>13080]));
-verify($m->vars['Annual']===3.96 && abs($m->vars['Local']-16.04)<0.0001);
-verify($m->vars['CycleSalt']==='Noch kein E1-Vergleich');
+verify($m->vars['Annual']===3.96 && abs($m->readingForTest('Local')-16.04)<0.0001);
+verify($m->readingForTest('CycleSalt')==='Noch kein E1-Vergleich');
 verify(!str_contains(file_get_contents(dirname(__DIR__).'/Perla/Client.php'),'BLE.Client.Write'));
 foreach (['UnregisterVariable','IPS_Delete','IPS_SetName','MaintainVariable'] as $forbidden) {
     verify(!str_contains(file_get_contents(dirname(__DIR__).'/Perla/module.php'),$forbidden));

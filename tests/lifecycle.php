@@ -96,11 +96,13 @@ $names=[];
 $form=json_decode($f->GetConfigurationForm(),true);
 $panel=array_values(array_filter($form['elements'],fn($item)=>($item['caption'] ?? '')==='Variablen'))[0];
 $list=$panel['items'][2];
-verify($list['name']==='Variables' && count($list['values'])===56);
+verify($list['name']==='Variables' && count($list['values'])===28);
 verify(!array_intersect(['ObservedWater','ObservedCycles','NextRegenAt','RemainingSoftWater'],array_column($list['values'],'Ident')));
 verify(count(array_filter($list['values'],fn($r)=>$r['Active']))===22);
 $standard=['Salt','Level','Low','Alarm','Annual','LastCycleSalt','WaterToday','WaterYesterday','LastRegenAt','WaterSinceCycle','Offline','Updated','RawSalt','Capacity','Dose','Firmware','Radio','DayIndex','QuarterIndex','QuarterWater','Regenerating','QuarterPower'];
 verify(!array_diff($standard,array_keys($objects)));
+$selectable=[...$standard,'Days','Short','WaterMeter','WaterWeek','DailyMean','RSSI'];
+verify(array_column($list['values'],'Ident')===$selectable);
 $before=$objects;
 $f->vars['Salt']=5.25;
 $f->vars['Updated']=time();
@@ -133,9 +135,30 @@ $copy->config=json_encode($defaults);
 $copy->ApplyChanges();
 verify($copy->vars['Salt']===4.25 && $copy->vars['WaterMeter']===172 && $copy->vars['WaterSinceCycle']===83);
 verify(count($objects)===23 && $objects['Salt']===$before['Salt']);
-// Eine Altinstanz mit allen 55 Objekten übernimmt den Standard ohne Löschung.
+// Eine alte Vollauswahl behält alle Objekte, aktualisiert aber nur die 28 auswählbaren Variablen.
 $upgraded=new SwitchFixture();
-$all=array_column($list['values'],'Ident');
+$fields=(new ReflectionMethod(BWTPerla::class,'fields'))->invoke($upgraded);
+$all=array_keys($fields);
+verify(count($all)===56);
+$old=new SwitchFixture();
+$old->config=json_encode(array_map(fn($id)=>['Ident'=>$id,'Active'=>true],$all));
+$old->attr['Selected']=json_encode(array_fill_keys($all,true));
+$objects=array_combine($all,range(1,56));
+$oldNames=$names=array_combine(array_values($objects),array_map(fn($n)=>'Eigener Name '.$n,$objects));
+$before=$objects;
+$old->vars['SampleCount']=120;
+$old->vars['Updated']=time();
+$old->attr['Device']=$old->ReadPropertyString('Address');
+$old->ApplyChanges();
+verify(count(json_decode($old->attr['Selected'],true))===28);
+$write->invoke($old,'SampleCount',2880);
+$publish->invoke($old);
+$old->ApplyChanges();
+$tile=json_decode($payload->invoke($old),true);
+verify(!array_diff($all,array_keys($tile)) && $tile['SampleCount']===2880);
+verify($objects===$before && $names===$oldNames && $old->vars['SampleCount']===120);
+verify(count(array_intersect_key(json_decode($old->attr['InternalValues'],true),array_flip($selectable)))===0);
+// Ohne gespeicherte Auswahl übernimmt eine Altinstanz mit 55 Objekten den Standard.
 $legacy=array_values(array_diff($all,['QuarterPower']));
 $objects=array_combine($legacy,range(1,count($legacy)));
 $allIDs=$objects;
@@ -181,12 +204,13 @@ verify($after['years']['2025']===2 && $after['years']['2026']===2.475);
 verify($after['used']===4.475 && $after['local']===10);
 foreach ([1,2] as $_) {
     $upgraded->ApplyChanges();
-    verify($upgraded->vars['LastCycleSalt']===0.495 && $upgraded->vars['LastDrop']===0.495);
-    verify(json_decode($upgraded->vars['Years'],true)['2026']===0.495);
-    verify(str_contains($upgraded->vars['CycleSalt'],'21000 → 19020'));
+    verify(!isset($objects['Local']) && !isset($objects['Years']) && !isset($objects['CycleSalt']));
+    verify($upgraded->vars['LastCycleSalt']===0.495 && $upgraded->readingForTest('LastDrop')===0.495);
+    verify(json_decode($upgraded->readingForTest('Years'),true)['2026']===0.495);
+    verify(str_contains($upgraded->readingForTest('CycleSalt'),'21000 → 19020'));
     verify(json_decode($upgraded->attr['Ledger'],true)['used']===0.495);
-    verify(str_contains($upgraded->vars['CycleSalt'],'Solldosis 1.980 kg'));
-    verify($upgraded->vars['Local']===4.755);
+    verify(str_contains($upgraded->readingForTest('CycleSalt'),'Solldosis 1.980 kg'));
+    verify($upgraded->readingForTest('Local')===4.755);
 }
 echo "Variablenauswahl und Übernahme OK\n";
 

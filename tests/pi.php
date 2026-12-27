@@ -50,7 +50,8 @@ foreach ([true,false] as $pi) {
     verify($controls['PiToken']['type']==='PasswordTextBox');
 }
 if (in_array('--mock-http',$argv,true)) {
-    $instance->pi=true;
+    $instance=new TestPiModule();
+    $instance->attr['Selected']=json_encode(array_fill_keys((new ReflectionClass(BWTPerla::class))->getConstant('SELECTABLE'),true));
     $client=new PerlaPi('127.0.0.1',str_repeat('a',64));
     verify(isset($client->scan()[$mac]));
     $instance->Refresh();
@@ -60,11 +61,11 @@ if (in_array('--mock-http',$argv,true)) {
     for ($step=3;$step<=8;$step++) {
         $instance->Refresh();
         verify(!$instance->vars['Offline'] && $instance->vars['WaterMeter']===37);
-        verify($instance->vars['SampleCount']===min($step*450,2880));
+        verify($instance->readingForTest('SampleCount')===min($step*450,2880));
     }
     verify($instance->vars['DailyMean']===1.2 && $instance->vars['WaterWeek']>=0);
-    verify(!$instance->vars['Regenerating'] && $instance->vars['CyclesToday']===0);
-    verify($instance->vars['LastRegenAt']===0 && $instance->vars['RefillAt']===0);
+    verify(!$instance->vars['Regenerating'] && $instance->readingForTest('CyclesToday')===0);
+    verify($instance->vars['LastRegenAt']===0 && $instance->readingForTest('RefillAt')===0);
     verify(!str_contains($instance->GetVisualizationTile(),str_repeat('a',64)));
     // Auch ohne eine einzige Ausgabe muss der nächste Abruf die Kachel versorgen.
     $silent=new TestPiModule();
@@ -81,8 +82,8 @@ if (in_array('--mock-http',$argv,true)) {
     $proxy=new PerlaPi('127.0.0.1',str_repeat('a',64),true);
     verify(isset($proxy->scan()[$mac]));
     $esp->Refresh();
-    verify(!$esp->vars['Offline'] && str_starts_with($esp->vars['Status'],'ESP32'));
-    verify($esp->vars['SampleCount']===2880 && $esp->vars['WaterMeter']===37);
+    verify(!$esp->vars['Offline'] && str_starts_with($esp->readingForTest('Status'),'ESP32'));
+    verify($esp->readingForTest('SampleCount')===2880 && $esp->vars['WaterMeter']===37);
     echo "HTTP OK\n";
 }
 echo "Pi OK\n";

@@ -58,10 +58,13 @@ $book=new ReflectionMethod(BWTPerla::class,'account');
 $readCycle=function(array $state,int $at,array $words,int $raw) use ($cycleDevice,$book): array {
     [$result,$state]=frame($state,$at,$words,[],$raw,100,false,
         min(2880,count($state['samples'] ?? [])+count($words)));
-    $cycleDevice->vars=array_replace($cycleDevice->vars,$result);
+    $record=new ReflectionMethod(BWTPerla::class,'record');
+    foreach ($result as $id=>$value) $record->invoke($cycleDevice,$id,$value);
     $book->invoke($cycleDevice,$result,$state);
     $ledger=json_decode($cycleDevice->attr['Ledger'],true);
-    return [$cycleDevice->vars,$ledger['pi']];
+    $fields=(new ReflectionMethod(BWTPerla::class,'fields'))->invoke($cycleDevice);
+    foreach ($fields as $id=>$_) $fields[$id]=$cycleDevice->readingForTest($id);
+    return [$fields,$ledger['pi']];
 };
 [$r,$cycle]=$readCycle([],$start+174,[81,30,17],21000);
 [$r,$cycle]=$readCycle($cycle,$start+711,[],19020);
@@ -159,9 +162,9 @@ $device->vars=$v;
 $account=new ReflectionMethod(BWTPerla::class,'account');
 $account->invoke($device,$v,$s);
 $account->invoke($device,array_replace($v,['Salt'=>22.75,'RawSalt'=>91000]),$s);
-verify(str_contains($device->vars['SaltEvent'],'Nachfüllung'));
+verify(str_contains($device->readingForTest('SaltEvent'),'Nachfüllung'));
 $account->invoke($device,$v,$s);
-verify(str_contains($device->vars['SaltEvent'],'Korrektur') && $device->vars['Annual']===0.0);
+verify(str_contains($device->readingForTest('SaltEvent'),'Korrektur') && $device->vars['Annual']===0.0);
 // Gleichmässige Zyklen, dann ein kurzer Abstand und eine auffällige Nacht.
 $data=array_fill(0,2880,1);
 foreach ([2160,2448,2736] as $i) $data[$i]|=0x0800;

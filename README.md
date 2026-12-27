@@ -110,6 +110,8 @@ Der Dienst abonniert E1, liest E4 und E3, prüft das Geräteformat und fordert �
 
 **Keine Archivübernahme.** Das Zeitfenster dient nur den Berechnungen. Es gibt keine rückwirkenden Einträge und keine automatischen Änderungen an Archive Control. Für eine Zeitreihe des fortlaufenden Verbrauchs in Symcon bei Bedarf selbst die Variable **Wasserzähler fortlaufend** als Zähler aufzeichnen. Der Startwert basiert auf dem bisherigen Beobachtungsstand oder den letzten maximal neun Viertelstunden. Das Laden älterer Werte vor Beginn der Beobachtung erhöht ihn nicht.
 
+Die Tabelle erklärt auch interne Werte der Kachel. Welche Werte als Symcon-Variable verfügbar sind, steht unter [Variablen auswählen](#variablen-auswählen).
+
 | Ident | Bedeutung |
 |---|---|
 | WaterMeter | Fortlaufender Wasserzähler in Litern je Anlage, auch nach einem Neustart |
@@ -118,7 +120,7 @@ Der Dienst abonniert E1, liest E4 und E3, prüft das Geräteformat und fordert �
 | DailyMean | Liter je 24 Stunden für das verfügbare Zeitfenster ab 96 Intervallen |
 | QuarterWater, QuarterRegen | Liter und Regenerationsbit im letzten abgeschlossenen Intervall |
 | QuarterPower | Stromunterbrechung in der letzten abgeschlossenen Viertelstunde (Bit 0x0400) |
-| Regenerating | Dasselbe Bit als Boolean für InfoCenter. Bei der Überwachung zusätzlich Offline prüfen |
+| Regenerating | Regenerationsbit als Boolean für InfoCenter. Bei der Überwachung zusätzlich Offline prüfen |
 | CyclesToday, PowerCutsToday | Heute erkannte Regenerationsmarkierungen und Stromunterbrechungen |
 | LastRegenAt, CycleQuarter | Geschätzter Beginn des markierten Intervalls und Index im Ringspeicher |
 | CycleWindow | Im verfügbaren Fenster erkannte Regenerationen |
@@ -160,12 +162,12 @@ Die Kachel summiert die gemeldeten Liter ab der letzten E1-Markierung einschlies
 
 Für den Salzbedarf teilt das Modul die eingestellte volle Dosis durch den mittleren Zyklusverbrauch in m³. Bei 1,98 kg und 1,472 m³ ergeben sich rund 1,345 kg/m³. Der Schätzwert verändert weder den Jahresverbrauch noch den Salzvorrat.
 
-### Hinweise für InfoCenter
+### Hinweise in der Kachel
 
 - **FrequentRegen** wird aktiv, wenn der letzte Abstand zwischen zwei Markierungen weniger als die Hälfte des Medians der vorherigen Abstände beträgt. Mindestens vier Markierungen sind erforderlich. Ein manueller Start kann den Hinweis auslösen.
 - **HighNightWater** wird aktiv, wenn von 00 bis 05 Uhr mindestens 20 l und mehr als das Doppelte des Medians der drei bis sieben vorherigen vollständigen Nächte verbraucht wurden. Es zählt die letzte abgeschlossene Nacht in Symcon-Ortszeit. Auch regulärer Verbrauch kann die Warnung auslösen.
 
-Bei zu wenigen Daten bleiben die Warnungen aus. Die Kachel zeigt dann einen Strich. Beide Vergleiche beziehen sich auf das verfügbare Zeitfenster und können sich während des Aufbaus ändern. Für InfoCenter zusätzlich **Offline** und **Updated** prüfen.
+Bei zu wenigen Daten bleiben die Warnungen aus. Die Kachel zeigt dann einen Strich. Beide Vergleiche beziehen sich auf das verfügbare Zeitfenster und können sich während des Aufbaus ändern. Beide Hinweise werden ausschliesslich in der Kachel angezeigt.
 
 ### Betrieb und Fehlerdiagnose
 
@@ -194,7 +196,18 @@ Unter **Instanzkonfiguration → Variablen** die Liste nach Namen filtern, in de
 
 Zu diesen zwölf Basiswerten kommen **zehn weitere Gerätewerte**. Der Status liefert Salzrohwert, Kapazität, Solldosis, Firmware, Tagesindex und Viertelstundenindex. Die Bluetooth-Firmware kommt aus dem JSON der Perla. Die letzte abgeschlossene Viertelstunde liefert die Wassermenge sowie die Kennzeichen für Regeneration und Stromunterbrechung. Der Salzalarm ist bereits in den Basiswerten enthalten. Das Regenerationsbit wird im Standard nur einmal als Ja/Nein-Wert ausgegeben.
 
-Ohne gespeicherte Auswahl sind auch nach einem Update **22 Variablen** aktiv. Eine ausdrücklich gespeicherte Auswahl bleibt erhalten. Die Kachel zeigt weitere Werte unter **Wasser und Regeneration**, **Details und Protokoll** und **Salzverlauf der BWT**. **Standardauswahl** setzt die Häkchen im Formular zurück. Vor dem Übernehmen weitere benötigte Werte ergänzen, etwa den fortlaufenden Wasserzähler für das Archiv oder Warnungen für InfoCenter.
+Ohne gespeicherte Auswahl sind auch nach einem Update **22 Variablen** aktiv. Für die **28 auswählbaren Variablen** bleibt eine gespeicherte Auswahl erhalten. Am Ende der Liste stehen sechs optionale Werte.
+
+| Optional | Ident |
+| --- | --- |
+| Geschätzte Salzreichweite in Tagen | Days |
+| Warnung bei geringer Reichweite | Short |
+| Fortlaufender Wasserzähler | WaterMeter |
+| Wasserverbrauch der letzten sieben abgeschlossenen Tage | WaterWeek |
+| Durchschnittlicher Tagesverbrauch | DailyMean |
+| Bluetooth-Signalstärke | RSSI |
+
+**Beim Update** verarbeitet das Modul die übrigen 28 Werte intern. Falls dazu bereits Variablen existieren, behalten sie ihre ID, ihren Namen und ihren letzten Wert. Sie erhalten keine weiteren Aktualisierungen. Bestehende Automationen und Archivaufzeichnungen für diese Werte erhalten daher keine neuen Messwerte. Die Kachel zeigt weitere Werte unter **Wasser und Regeneration**, **Details und Protokoll** und **Salzverlauf der BWT**. **Standardauswahl** setzt die Häkchen im Formular zurück. Vor dem Übernehmen weitere benötigte Werte ergänzen, etwa den fortlaufenden Wasserzähler für das Archiv oder Warnungen für InfoCenter.
 
 **Abwählen stoppt die Aktualisierung der betreffenden Symcon-Variable.** Bereits angelegte Objekte bleiben mit ihrem letzten Wert im Objektbaum. Beim erneuten Aktivieren verwendet das Modul dieselbe ID, sofern das Objekt noch existiert. Wer den Objektbaum aufräumen möchte, kann abgewählte Variablen nach Prüfung von Verknüpfungen und Archivdaten manuell entfernen. Solange sie abgewählt sind, legt das Modul sie nicht wieder an.
 
@@ -212,16 +225,14 @@ Die folgenden Identifikatoren gehören zu den Variablen unterhalb der Instanz. I
 | Low | Berechneter Füllstand höchstens am Grenzwert, standardmäßig 10 % (bei der Casa 22L bis einschliesslich 5,25 kg). In der Instanz von 0 bis 100 % einstellbar. |
 | Short | Geschätzte Reichweite höchstens am Grenzwert, standardmäßig 14 Tage. Unbekannte Reichweite löst keine Warnung aus. |
 | Offline | Vor dem ersten Erfolg oder nach einer fehlgeschlagenen Abfrage aktiv |
-| Status, Updated | Letztes Ergebnis und Unix-Zeitpunkt des letzten erfolgreichen Abrufs |
+| Updated | Unix-Zeitpunkt des letzten erfolgreichen Abrufs |
 | Salt, Capacity, Dose | Gerätebestand, Kapazität und Salz je Regeneration in kg |
 | Level | Berechneter Gerätefüllstand in Prozent |
-| CycleSalt | Salzvergleich anhand der E1-Regenerationsmarkierung |
-| RawSalt, SaltChanges, LastDrop, LastRise, MinSalt | E3-Rohwert, Verlauf, letzte Abnahme und Zunahme sowie beobachteter Mindestbestand in kg |
-| Local, History | Lokaler Bestand und JSON-Protokoll der manuellen Buchungen |
-| Annual, Years | Beobachteter Verbrauch im laufenden Kalenderjahr und JSON nach Jahren |
+| RawSalt | E3-Rohwert des Salzvorrats |
+| Annual | Beobachteter Verbrauch im laufenden Kalenderjahr |
 | Days | Geschätzte Salzreichweite anhand der Regenerationshäufigkeit |
 | Firmware, Radio, RSSI | Anlagen- und Funkfirmware, letzte gemessene Signalstärke in dBm |
-| DayIndex, QuarterIndex, Details | Ringpufferpositionen und direkt gelesene JSON-Merkmale |
+| DayIndex, QuarterIndex | Ringpufferpositionen der Tages- und Viertelstundenwerte |
 
 Das Modul verwendet die nativen Symcon-Darstellungen für Werte und Zeitpunkte ohne Variablenprofile. Einheiten wie kg, %, l, Tage und dBm erscheinen direkt am Messwert. Bei einem Update bleiben die Variablen-IDs und individuell vergebene Namen erhalten. Die JSON-Jahresübersicht enthält Zahlen in kg.
 

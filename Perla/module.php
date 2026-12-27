@@ -63,13 +63,19 @@ class BWTPerla extends IPSModuleStrict
         'RawSalt','Capacity','Dose','Firmware','Radio','DayIndex','QuarterIndex','QuarterWater','Regenerating','QuarterPower'
     ];
 
+    private const OPTIONAL = ['Days','Short','WaterMeter','WaterWeek','DailyMean','RSSI'];
+    private const SELECTABLE = [...self::STANDARD,...self::OPTIONAL];
+
     private ?array $selection=null;
     private ?array $internal=null;
 
     private function selected(): array
     {
-        return $this->selection ??= json_decode($this->ReadAttributeString('Selected'),true)
-            ?? array_fill_keys(array_keys(self::FIELDS+self::PI_FIELDS),true);
+        // Auch vor dem ersten ApplyChanges nach einem Update alte Auswahlen begrenzen.
+        return $this->selection ??= array_intersect_key(
+            json_decode($this->ReadAttributeString('Selected'),true) ?? array_fill_keys(self::STANDARD,true),
+            array_flip(self::SELECTABLE)
+        );
     }
 
     private function internalValues(): array
@@ -100,7 +106,7 @@ class BWTPerla extends IPSModuleStrict
         // Ohne explizite Auswahl gilt der aktuelle Standard, unabhängig vom Objektbestand.
         foreach ($stored as $row) {
             $id=$row['Ident'] ?? '';
-            if (!isset(self::FIELDS[$id]) && !isset(self::PI_FIELDS[$id])) continue;
+            if (!in_array($id,self::SELECTABLE,true)) continue;
             if (!empty($row['Active'])) $enabled[$id]=true;
             else unset($enabled[$id]);
         }
@@ -110,7 +116,9 @@ class BWTPerla extends IPSModuleStrict
     private function rowsFor(array $enabled): array
     {
         $rows=[];
-        foreach (self::FIELDS+self::PI_FIELDS as $id=>[$type,$label]) {
+        $fields=$this->fields();
+        foreach (self::SELECTABLE as $id) {
+            $label=$fields[$id][1];
             $rows[]=['Ident'=>$id,'Active'=>isset($enabled[$id]),'Label'=>$label];
         }
         return $rows;
@@ -368,7 +376,7 @@ class BWTPerla extends IPSModuleStrict
                 ['type'=>'Label','caption'=>'Vom Boden bis zur höchsten Stufe messen. Die Höhe ist eine Schätzung und keine Füllvorgabe.']
             ]],
             ['type'=>'ExpansionPanel','caption'=>'Variablen','expanded'=>false,'items'=>[
-                ['type'=>'Label','caption'=>'Standardauswahl mit 12 Basiswerten und 10 weiteren Gerätewerten. Abgewählte Werte bleiben in der Kachel verfügbar. Abgewählte Objekte erhalten keine neuen Werte.'],
+                ['type'=>'Label','caption'=>'22 Standardvariablen und 6 optionale Variablen am Ende der Liste. Weitere Werte bleiben in der Kachel verfügbar. Abgewählte Variablen behalten ihren letzten Wert.'],
                 ['type'=>'Button','caption'=>'Standardauswahl','onClick'=>'BWTP_StandardVariables($id);'],
                 ['type'=>'List','name'=>'Variables','rowCount'=>12,'add'=>false,'delete'=>false,
                     'loadValuesFromConfiguration'=>false,'values'=>$this->rowsFor($this->selected()),
