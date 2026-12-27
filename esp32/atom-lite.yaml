@@ -1,0 +1,75 @@
+esphome:
+  name: bwt-atom-lite
+  name_add_mac_suffix: true
+  min_version: 2026.12.2
+  includes:
+    - <bootloader_random.h>
+  on_boot:
+    # Use the ESP32 entropy source before Wi-Fi and BLE start.
+    - priority: 600
+      then:
+        - lambda: |-
+            auto &key = id(candidate);
+            bootloader_random_enable();
+            const bool ok = esphome::random_bytes(key.data(), key.size());
+            bootloader_random_disable();
+            if (!ok || esphome::noise::NoiseContext::is_all_zeros(key)) esp_restart();
+    # API setup (200) restores its saved key. Never enter the loop without one.
+    - priority: 199
+      then:
+        - lambda: |-
+            auto &key = id(candidate);
+            if (id(proxy_api).get_noise_ctx().has_psk()) {
+              key.fill(0);
+              return;
+            }
+            if (!id(proxy_api).save_noise_psk(key, false)) esp_restart();
+            id(proxy_api).set_noise_psk(key.data());
+
+globals:
+  - id: candidate
+    type: esphome::noise::psk_t
+    restore_value: false
+
+esp32:
+  variant: esp32
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+
+wifi:
+  reboot_timeout: 0s
+
+improv_serial:
+
+api:
+  id: proxy_api
+  encryption: {}
+  reboot_timeout: 0s
+
+esp32_ble_tracker:
+
+bluetooth_proxy:
+  active: true
+  cache_services: true
+
+binary_sensor:
+  - platform: gpio
+    internal: true
+    id: atom_button
+    pin:
+      number: GPIO39
+      inverted: true
+    filters:
+      - delayed_on: 2s
+    on_press:
+      - lambda: |-
+          const auto &ctx = id(proxy_api).get_noise_ctx();
+          if (!ctx.has_psk()) return;
+          esphome::noise::psk_t key{};
+          ctx.load_psk(key);
+          // Direct serial output only. ESP_LOG would also publish to API clients.
+          printf("\r\nSymcon API-Key: %s\r\n", esphome::base64_encode(key.data(), key.size()).c_str());
+          fflush(stdout);

@@ -1,0 +1,38 @@
+name: ATOM Lite Firmware
+on:
+  workflow_dispatch:
+  push:
+    branches: [development]
+    paths:
+      - esp32/atom-lite.yaml
+      - .github/workflows/atom-lite.yml
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build ESPHome factory image
+        run: |
+          python -m pip install esphome==2026.12.2
+          esphome config esp32/atom-lite.yaml
+          esphome compile esp32/atom-lite.yaml
+          image=$(find esp32 -type f -name firmware.factory.bin)
+          test -s "$image"
+          mkdir dist
+          cp "$image" dist/atom-lite.factory.bin
+          cd dist
+          sha256sum atom-lite.factory.bin | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bwt-atom-lite
+          path: dist/
+          if-no-files-found: error
