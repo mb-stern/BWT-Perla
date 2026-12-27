@@ -21,6 +21,7 @@ class IPSModuleStrict {
     public function SendDebug($a,$b,$c){echo $b;}
     public function ReadAttributeInteger($id){return 0;}
 }
+function IPS_GetObjectIDByIdent($id,$parent){global $objects;return $objects[$id] ?? false;}
 function IPS_SemaphoreEnter($id,$t){return true;}
 function IPS_SemaphoreLeave($id){}
 require dirname(__DIR__).'/Perla/module.php';
@@ -113,7 +114,9 @@ $method->invoke($m,array_replace($low,['Salt'=>3.27,'RawSalt'=>13080]));
 verify($m->vars['Annual']===3.96 && abs($m->vars['Local']-16.04)<0.0001);
 verify($m->vars['CycleSalt']==='Noch kein E1-Vergleich');
 verify(!str_contains(file_get_contents(dirname(__DIR__).'/Perla/Client.php'),'BLE.Client.Write'));
-verify(!str_contains(file_get_contents(dirname(__DIR__).'/Perla/module.php'),'UnregisterVariable'));
+foreach (['UnregisterVariable','IPS_Delete','IPS_SetName','MaintainVariable'] as $forbidden) {
+    verify(!str_contains(file_get_contents(dirname(__DIR__).'/Perla/module.php'),$forbidden));
+}
 echo "OK\n";
 if (in_array('--live',$argv,true)) {
     $live=new BWTPerla();

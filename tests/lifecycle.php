@@ -3,9 +3,15 @@ declare(strict_types=1);
 require __DIR__.'/pi.php';
 
 $objects=[];
-function IPS_GetObjectIDByIdent($id,$parent){global $objects;return $objects[$id] ?? false;}
-function IPS_GetName($id){global $names;return $names[$id] ?? 'Eigener Name';}
-function IPS_SetName($id,$name){global $names;verify(isset($names[$id]));$names[$id]=$name;}
+function IPS_VariableExists($id){global $conflicts;return ($conflicts[$id] ?? 0)!==-1;}
+function IPS_GetVariable($id){
+    global $objects,$conflicts;
+    $class=new ReflectionClass(BWTPerla::class);
+    $fields=$class->getConstant('FIELDS')+$class->getConstant('PI_FIELDS');
+    $type=$fields[array_search($id,$objects,true)][0];
+    return ['VariableType'=>$conflicts[$id] ?? array_search($type,['Boolean','Integer','Float','String'],true)];
+}
+function IPS_SetName($id,$name){throw new RuntimeException('Unerlaubte Umbenennung');}
 
 class SwitchFixture extends TestPiModule
 {
@@ -13,13 +19,24 @@ class SwitchFixture extends TestPiModule
     public array $formUpdates=[];
     public function ReadPropertyString($id){return $id==='Variables' ? $this->config : parent::ReadPropertyString($id);}
     public function UpdateFormField($name,$field,$value){$this->formUpdates[$name][$field]=$value;}
-    public function GetIDForIdent($id){global $objects;return $objects[$id] ??= count($objects)+1;}
+    private function register($id,$name){
+        global $objects,$names,$conflicts;
+        if (!isset($objects[$id])) {
+            $objects[$id]=max([0,...array_values($objects)])+1;
+            $names[$objects[$id]]=$name;
+        }
+        verify(!isset($conflicts[$objects[$id]]));
+    }
+    public function RegisterVariableInteger($id,$name,$view,$position){
+        $this->register($id,$name);
+        parent::RegisterVariableInteger($id,$name,$view,$position);
+    }
     public function ReadAttributeInteger($id){return $this->attr[$id] ?? 0;}
     public function WriteAttributeInteger($id,$value){$this->attr[$id]=$value;}
     public function SetStatus($status){verify($status===102 || $status===104);}
-    public function RegisterVariableString(...$args){}
-    public function RegisterVariableFloat(...$args){}
-    public function RegisterVariableBoolean(...$args){}
+    public function RegisterVariableString(...$args){$this->register($args[0],$args[1]);}
+    public function RegisterVariableFloat(...$args){$this->register($args[0],$args[1]);}
+    public function RegisterVariableBoolean(...$args){$this->register($args[0],$args[1]);}
 }
 $fixture=new SwitchFixture();
 $fixture->attr['Names']='{}';
@@ -53,15 +70,16 @@ verify(count($objects)===22 && isset($objects['Capacity']) && !isset($objects['S
 $f->pi=true;
 $f->ApplyChanges();
 verify(count($objects)===22 && isset($objects['WaterSinceCycle']) && !isset($objects['RefillAt']));
+verify($names[$objects['Capacity']]==='Kapazität laut Gerät');
 $names=[$objects['WaterSinceCycle']=>'Wasser ab markiertem Intervall',$objects['LastRegenAt']=>'Letzte Regeneration (markiertes Intervall ab)'];
 $names[$objects['Capacity']]='Kapazität laut Gerät (ganze kg)';
 $f->ApplyChanges();
-verify($names[$objects['Capacity']]==='Kapazität laut Gerät');
+verify($names[$objects['Capacity']]==='Kapazität laut Gerät (ganze kg)');
 $names[$objects['Capacity']]='Mein Salzbehälter';
 $f->ApplyChanges();
 verify($names[$objects['Capacity']]==='Mein Salzbehälter');
-verify($names[$objects['WaterSinceCycle']]==='Wasser seit letzter Regeneration');
-verify($names[$objects['LastRegenAt']]==='Letzte Regeneration (Zeitpunkt ca.)');
+verify($names[$objects['WaterSinceCycle']]==='Wasser ab markiertem Intervall');
+verify($names[$objects['LastRegenAt']]==='Letzte Regeneration (markiertes Intervall ab)');
 $names=[];
 $form=json_decode($f->GetConfigurationForm(),true);
 $panel=array_values(array_filter($form['elements'],fn($item)=>($item['caption'] ?? '')==='Variablen'))[0];
@@ -191,3 +209,18 @@ verify($scale->invoke($model)===['ScaleHeight'=>56,'ScaleMax'=>16,'Capacity'=>32
 $model->settings=[];
 verify($scale->invoke($model)===['ScaleHeight'=>0,'ScaleMax'=>0,'Capacity'=>52,'Casa22'=>false]);
 echo "Salzskala und Warnschwelle OK\n";
+
+// Weder ein fremder Variablentyp noch eine belegte Ident darf ersetzt werden.
+$before=$objects;
+$conflicts=[$objects['LastRegenAt']=>3,$objects['Low']=>-1];
+$model->vars['LastRegenAt']='Bestand';
+$model->ApplyChanges();
+$selected=json_decode($model->attr['Selected'],true);
+verify(!isset($selected['LastRegenAt']) && !isset($selected['Low']) && isset($selected['Salt']));
+verify($before===$objects && $model->vars['LastRegenAt']==='Bestand');
+$conflicts=[];
+$model->ApplyChanges();
+$conflicts=[$objects['Updated']=>3];
+(new ReflectionMethod(BWTPerla::class,'dateView'))->invoke($model,'Updated',true);
+verify($before===$objects);
+echo "Bestandsschutz OK\n";

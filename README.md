@@ -198,6 +198,8 @@ Ohne gespeicherte Auswahl sind auch nach einem Update **22 Variablen** aktiv. Ei
 
 **Abwählen stoppt die Aktualisierung der betreffenden Symcon-Variable.** Bereits angelegte Objekte bleiben mit ihrem letzten Wert im Objektbaum. Beim erneuten Aktivieren verwendet das Modul dieselbe ID, sofern das Objekt noch existiert. Wer den Objektbaum aufräumen möchte, kann abgewählte Variablen nach Prüfung von Verknüpfungen und Archivdaten manuell entfernen. Solange sie abgewählt sind, legt das Modul sie nicht wieder an.
 
+Bestehende Variablen behalten ihren Namen und ihre ID. Neue Standardnamen gelten nur bei der Neuanlage. Das Modul benennt keine Variablen um und löscht keine. Ist ein Ident durch einen anderen Variablentyp oder ein anderes Objekt belegt, bleibt das Objekt unverändert. Das Modul verarbeitet den Wert intern und meldet den Konflikt im Debug-Fenster. Bei Bedarf die Zuordnung direkt in Symcon prüfen und anschliessend die Konfiguration erneut übernehmen.
+
 Das Modul liest die Gerätedaten weiterhin vollständig und hält die letzten Werte der abgewählten Ausgaben intern im Instanzattribut `InternalValues`. So funktionieren Kachel, Warnberechnungen und lokale Salzverwaltung unabhängig von der Auswahl. Die Auswahl ändert keine Archiveinstellungen. Für ein Archiv oder eine InfoCenter-Regel muss die zugehörige Variable aktiv bleiben. Das gilt auch für die optionale Reichweitenwarnung (Short).
 
 ## Messwerte und InfoCenter

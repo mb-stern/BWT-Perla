@@ -5,19 +5,6 @@ require_once __DIR__.'/Pi.php';
 
 class BWTPerla extends IPSModuleStrict
 {
-    private const OLD_NAMES = [
-        'QuarterRegen'=>'Regenerationsbit letzte Viertelstunde',
-        'CycleSalt'=>['Letzter Hinweis auf Regeneration (geschätzt)','Salzvergleich zur E1-Markierung'],
-        'Regenerating'=>['Regeneration im letzten Intervall','Regeneration im letzten Intervall markiert'],
-        'LastRegenAt'=>['Letzte Regeneration (Beginn geschätzt)','Letzte Regeneration (markiertes Intervall ab)'],
-        'LastCycleSalt'=>'Salzabnahme letzte Regeneration',
-        'CycleWindow'=>'Regenerationsstarts im Zeitfenster',
-        'CycleQuarter'=>['Letzter Regenerationsstart (Viertelstundenindex)','Letzte Regenerationsmarkierung (Viertelstundenindex)'],
-        'WaterSinceCycle'=>['Wasser seit Regenerationsbeginn','Wasser ab markiertem Intervall'],
-        'Capacity'=>['Maximale Kapazität','Maximale Kapazität (kg)','Kapazität laut Gerät (ganze kg)'],
-        'Dose'=>'Salz je Regeneration',
-    ];
-
     private const FIELDS = [
         'Salt'=>['Float','Salzvorrat Gerät'], 'Level'=>['Float','Füllstand berechnet'],
         'RawSalt'=>['Integer','Salzrohwert'],
@@ -224,17 +211,29 @@ class BWTPerla extends IPSModuleStrict
         $this->SetVisualizationType(INSTANCE_VISUALIZATION_TYPE_HTML);
     }
 
+    // RegisterVariable ersetzt bei falschem Typ das Objekt. Konflikte nur intern verarbeiten.
+    private function compatible(int $object,string $type): bool
+    {
+        return IPS_VariableExists($object) &&
+            IPS_GetVariable($object)['VariableType']===['Boolean'=>0,'Integer'=>1,'Float'=>2,'String'=>3][$type];
+    }
+
     public function ApplyChanges(): void
     {
         parent::ApplyChanges();
         $this->internal=null;
         $this->internal=array_intersect_key($this->internalValues(),$this->fields());
         $this->selection=$this->choices();
-        $this->WriteAttributeString('Selected',json_encode($this->selection,JSON_THROW_ON_ERROR));
         $pos=0;
         foreach ($this->fields() as $id=>[$type,$name]) {
             ++$pos;
-            $new=@IPS_GetObjectIDByIdent($id,$this->InstanceID)===false;
+            $object=@IPS_GetObjectIDByIdent($id,$this->InstanceID);
+            $new=$object===false;
+            if (!$new && !$this->compatible($object,$type)) {
+                unset($this->selection[$id]);
+                $this->SendDebug('Variablen',"Typkonflikt bei $id (#$object). Objekt bleibt unverändert.",0);
+                continue;
+            }
             if (!isset($this->selection[$id])) {
                 if (!$new && !isset($this->internal[$id])) $this->internal[$id]=$this->GetValue($id);
                 continue;
@@ -244,15 +243,8 @@ class BWTPerla extends IPSModuleStrict
                 $this->record($id,$this->internal[$id] ?? self::emptyValue($id,$type));
                 unset($this->internal[$id]);
             }
-            $variable=$this->GetIDForIdent($id);
-            // Nur frühere Standardnamen anpassen. Eigene Namen bleiben erhalten.
-            $unit=$id==='Years' ? 'kg' : (self::UNITS[$id][0] ?? '');
-            if ((isset(self::OLD_NAMES[$id]) && in_array(IPS_GetName($variable),(array)self::OLD_NAMES[$id],true)) ||
-                ($unit!=='' && IPS_GetName($variable)===$name.' ('.$unit.')') ||
-                ($id==='CycleSalt' && IPS_GetName($variable)==='Salzvergleich bei erkannter Regeneration')) {
-                IPS_SetName($variable,$name);
-            }
         }
+        $this->WriteAttributeString('Selected',json_encode($this->selection,JSON_THROW_ON_ERROR));
         if ($this->ReadAttributeInteger('LastTransport')!==$this->ReadPropertyInteger('Receiver')) {
             $this->WriteAttributeInteger('LastTransport',$this->ReadPropertyInteger('Receiver'));
             $this->record('Status','Übertragungsweg gewechselt · Abruf ausstehend');
@@ -308,6 +300,8 @@ class BWTPerla extends IPSModuleStrict
     {
         if (!isset($this->selected()[$id])) return;
         $fields=$this->fields();
+        $object=@IPS_GetObjectIDByIdent($id,$this->InstanceID);
+        if ($object!==false && !$this->compatible($object,'Integer')) return;
         $position=array_search($id,array_keys($fields),true)+1;
         $this->RegisterVariableInteger($id,$fields[$id][1],self::presentation($id,$known),$position);
     }
