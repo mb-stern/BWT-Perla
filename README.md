@@ -90,11 +90,11 @@ python3 -m venv /opt/bwt-perla &&
 /opt/bwt-perla/bin/python -m pip install bleak
 ```
 
-Für die Erstinstallation und für Dienstupdates beide Dateien aus dem Ordner [raspberrypi](raspberrypi) auf `development` laden und vor dem Ausführen prüfen. Der Installationspfad auf dem Pi bleibt `/opt/bwt-perla`. Bestehende Installationen benötigen wegen der Umbenennung kein Update.
+Für die Erstinstallation und für Dienstupdates beide Dateien aus dem Ordner [raspberrypi](libs/raspberrypi) auf `development` laden und vor dem Ausführen prüfen. Der Installationspfad auf dem Pi bleibt `/opt/bwt-perla`. Bestehende Installationen benötigen wegen der Umbenennung kein Update.
 
 ```sh
 mkdir -p /opt/bwt-perla/source && cd /opt/bwt-perla/source &&
-base=https://raw.githubusercontent.com/mb-stern/BWT-Perla/development/raspberrypi &&
+base=https://raw.githubusercontent.com/mb-stern/BWT-Perla/development/libs/raspberrypi &&
 curl -fsS "$base/perla.py" -o perla.py &&
 curl -fsS "$base/install.sh" -o install.sh
 ```
@@ -140,18 +140,18 @@ Beide sind Vorschläge auf Basis der verfügbaren ESPHome-Konfigurationen. Der r
 
 ### ATOM Lite per USB installieren
 
-Für den **M5Stack ATOM Lite (C008, ESP32-PICO-D4)** gibt es eine [fertige USB-Firmware](https://raw.githubusercontent.com/mb-stern/BWT-Perla/development/esp32/atom-lite.factory.bin) auf Basis von ESPHome. Die [Konfiguration](esp32/atom-lite.yaml) enthält einen aktiven Bluetooth-Proxy und die Einrichtung per USB. Der ESP32 erzeugt beim ersten Start einen eigenen API-Schlüssel und speichert ihn im Flash. Die öffentliche Datei enthält weder einen gemeinsamen Schlüssel noch WLAN-Zugangsdaten. Für die Installation genügen ein Computer mit Chrome oder Edge, ein USB-C-Datenkabel und ein 2,4-GHz-WLAN.
+Für den **M5Stack ATOM Lite (C008, ESP32-PICO-D4)** gibt es eine [fertige USB-Firmware](https://raw.githubusercontent.com/mb-stern/BWT-Perla/development/libs/esp32/atom-lite.factory.bin) auf Basis von ESPHome. Die [Konfiguration](libs/esp32/atom-lite.yaml) enthält einen aktiven Bluetooth-Proxy und die Einrichtung per USB. Der ESP32 erzeugt beim ersten Start einen eigenen API-Schlüssel und speichert ihn im Flash. Die öffentliche Datei enthält weder einen gemeinsamen Schlüssel noch WLAN-Zugangsdaten. Für die Installation genügen ein Computer mit Chrome oder Edge, ein USB-C-Datenkabel und ein 2,4-GHz-WLAN.
 
 > **Teststand:** Der Praxistest mit ATOM Lite und Perla steht noch aus. Diese Datei ist ausschliesslich für den klassischen ATOM Lite vorgesehen. ATOM S3, ATOM Echo und andere Boards haben eine andere Ausstattung.
 
-1. **Datei herunterladen.** Die oben verlinkte USB-Firmware lokal speichern. Die Datei heisst `atom-lite.factory.bin`. Die [SHA-256-Prüfsumme](esp32/SHA256SUMS) steht zum Vergleich bereit. Unter Windows zeigt `Get-FileHash .\atom-lite.factory.bin` in PowerShell im Downloadordner den Hash der Datei an.
+1. **Datei herunterladen.** Die oben verlinkte USB-Firmware lokal speichern. Die Datei heisst `atom-lite.factory.bin`. Die [SHA-256-Prüfsumme](libs/esp32/SHA256SUMS) steht zum Vergleich bereit. Unter Windows zeigt `Get-FileHash .\atom-lite.factory.bin` in PowerShell im Downloadordner den Hash der Datei an.
 2. **Verbinden.** ATOM Lite über USB anschliessen. [ESPHome Web](https://web.esphome.io/) am Computer öffnen, **Connect** anklicken und den seriellen Anschluss des ATOM Lite auswählen. Falls kein Anschluss erscheint, zuerst ein anderes Datenkabel versuchen und den USB-Treiber prüfen.
 3. **Installieren.** **Install** wählen, die heruntergeladene `.bin` öffnen und die Installation bestätigen. Die bisherige Firmware wird ersetzt. Bei einer Erstinstallation auf einem neuen Gerät den Flash vollständig löschen, falls diese Option angeboten wird. Dabei gehen gespeicherte Einstellungen und frühere Schlüssel verloren. USB bis zum Abschluss angeschlossen lassen.
 4. **WLAN einrichten.** Nach dem Neustart bei Bedarf erneut **Connect** wählen. Unter **Connect to Wi-Fi** das 2,4-GHz-Netz auswählen und das WLAN-Passwort eingeben. Die IPv4-Adresse im Router beim Gerät `bwt-atom-lite-…` nachsehen und möglichst reservieren.
 5. **Schlüssel auslesen.** In ESPHome Web die Protokollansicht **Logs & Console** öffnen. Die grosse Taste auf der Oberseite mindestens zwei Sekunden gedrückt halten. Den Wert hinter `Symcon API-Key:` vollständig kopieren, einschliesslich des letzten `=`. Bei Bedarf die Taste loslassen und erneut drücken. Der Schlüssel bleibt nach einem Neustart erhalten. Wer das Gerät per USB anschliesst und die Taste drückt, kann ihn auslesen. Konsolenprotokolle mit dem Schlüssel privat halten.
 6. **In Symcon testen.** Den ATOM Lite neben der Perla mit Strom versorgen. In der BWT-Instanz **ESP32 (ESPHome)** wählen, IPv4-Adresse und API-Schlüssel eintragen. Bei einer bereits gespeicherten Perla die Änderungen übernehmen und **Jetzt aktualisieren** wählen. Bei einer neuen Anlage zuerst **AQA suchen** und die Anlage auswählen. Für den Rückwechsel bleiben die Raspberry-Pi-Einstellungen gespeichert.
 
-**Updates und Eigenbau.** Die Firmware wird über USB aktualisiert. Wer sie selbst erstellen möchte, kann mit ESPHome 2026.12.2 im Projektordner `esphome compile esp32/atom-lite.yaml` ausführen. Die bereitgestellte Datei stammt aus [diesem geprüften Build](https://github.com/mb-stern/BWT-Perla/actions/runs/52094700353). Der [GitHub-Build](.github/workflows/atom-lite.yml) erzeugt die USB-Datei und die Prüfsumme als Artefakt. Nach vollständigem Löschen des Flash müssen WLAN und der neu erzeugte Schlüssel erneut eingerichtet werden.
+**Updates und Eigenbau.** Die Firmware wird über USB aktualisiert. Wer sie selbst erstellen möchte, kann mit ESPHome 2026.12.2 im Projektordner `esphome compile libs/esp32/atom-lite.yaml` ausführen. Die bereitgestellte Datei stammt aus [diesem geprüften Build](https://github.com/mb-stern/BWT-Perla/actions/runs/52094700353). Der [GitHub-Build](.github/workflows/atom-lite.yml) erzeugt die USB-Datei und die Prüfsumme als Artefakt. Nach vollständigem Löschen des Flash müssen WLAN und der neu erzeugte Schlüssel erneut eingerichtet werden.
 
 ### Alternative für andere klassische ESP32-Boards
 

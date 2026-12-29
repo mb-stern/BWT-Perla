@@ -4,7 +4,7 @@ on:
   push:
     branches: [development]
     paths:
-      - esp32/atom-lite.yaml
+      - libs/esp32/atom-lite.yaml
       - .github/workflows/atom-lite.yml
 permissions:
   contents: read
@@ -23,9 +23,9 @@ jobs:
       - name: Build ESPHome factory image
         run: |
           python -m pip install esphome==2026.12.2
-          esphome config esp32/atom-lite.yaml
-          esphome compile esp32/atom-lite.yaml
-          image=$(find esp32 -type f -name firmware.factory.bin)
+          esphome config libs/esp32/atom-lite.yaml
+          esphome compile libs/esp32/atom-lite.yaml
+          image=$(find libs/esp32 -type f -name firmware.factory.bin)
           test -s "$image"
           mkdir dist
           cp "$image" dist/atom-lite.factory.bin
