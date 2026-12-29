@@ -1,2 +1,2 @@
-raspberrypi/*.sh text eol=lf
-raspberrypi/*.py text eol=lf
+libs/raspberrypi/*.sh text eol=lf
+libs/raspberrypi/*.py text eol=lf
