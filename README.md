@@ -1,6 +1,6 @@
 # BWT Perla für IP-Symcon
 
-**Version 1.0 · Inbetriebnahme** · [MIT-Lizenz](LICENSE)
+**Version 1.0 · Beta** · [MIT-Lizenz](LICENSE)
 
 Das Modul liest die BWT AQA Perla lokal über einen Raspberry Pi oder einen ESP32 mit ESPHome aus. Symcon spricht den ESP32 direkt an. Nur der Raspberry Pi benötigt den BWT-Dienst. Die Anlage benötigt weder WLAN noch eine Cloud.
 
@@ -22,7 +22,7 @@ Das Modul liest die BWT AQA Perla lokal über einen Raspberry Pi oder einen ESP3
 
 Wähle **einen** Weg pro Anlage und [richte anschliessend die Instanz ein](#symcon-einrichten). Nur der Bluetooth-Empfänger muss in Funkreichweite der Perla stehen. Der Symcon-Server kann auf einem anderen Rechner im Netzwerk laufen. Beide Wege verwenden dieselben Berechnungen und benötigen weder Home Assistant noch MQTT oder eine Cloud. Die genannten Ports nur im lokalen Netzwerk verwenden.
 
-**Kompatibilität.** Der Empfang mit Raspberry Pi 3 B+, DietPi und einer BWT AQA Perla mit Bluetooth-Namen **BWT Casa 22L**, Gerätename **PERLA BLUE** und Firmware **2.21** wurde an einer realen Anlage geprüft. Das Modul gibt den E2-Abruf nur für Firmware 2.21 mit 52 kg gemeldeter Kapazität und einem Salzrohwert bis 210000 frei. Ein Treffer bei der Suche allein bestätigt die Kompatibilität noch nicht. Die ESP32-Anbindung wurde mit simulierten Bluetooth-Antworten getestet. Ein Praxistest am ESP32 steht noch aus.
+**Kompatibilität.** Der Empfang mit Raspberry Pi 3 B+, DietPi und einer BWT AQA Perla mit Bluetooth-Namen **BWT Casa 22L**, Gerätename **PERLA BLUE** und Firmware **2.21** wurde an einer realen Anlage geprüft. Das Modul gibt den E2-Abruf nur für Firmware 2.21 mit 52 kg gemeldeter Kapazität und einem Salzrohwert bis 210000 frei. Ein Treffer bei der Suche allein bestätigt die Kompatibilität noch nicht. Auch der direkte Empfang über den M5Stack ATOM Lite mit ESPHome 2026.12.2 wurde an dieser Anlage erfolgreich getestet. Symcon aktualisierte beim Abruf alle 22 Standardvariablen und meldete 2’880 von 2’880 Intervallen.
 
 ## A Raspberry Pi vorbereiten
 
@@ -90,11 +90,11 @@ python3 -m venv /opt/bwt-perla &&
 /opt/bwt-perla/bin/python -m pip install bleak
 ```
 
-Für die Erstinstallation und für Dienstupdates beide Dateien aus dem Ordner [raspberrypi](raspberrypi) auf `development` laden und vor dem Ausführen prüfen. Der Installationspfad auf dem Pi bleibt `/opt/bwt-perla`. Bestehende Installationen benötigen wegen der Umbenennung kein Update.
+Für die Erstinstallation und für Dienstupdates beide Dateien aus dem Ordner [raspberrypi](raspberrypi) auf `beta` laden und vor dem Ausführen prüfen. Der Installationspfad auf dem Pi bleibt `/opt/bwt-perla`. Bestehende Installationen benötigen wegen der Umbenennung kein Update.
 
 ```sh
 mkdir -p /opt/bwt-perla/source && cd /opt/bwt-perla/source &&
-base=https://raw.githubusercontent.com/mb-stern/BWT-Perla/development/raspberrypi &&
+base=https://raw.githubusercontent.com/mb-stern/BWT-Perla/beta/raspberrypi &&
 curl -fsS "$base/perla.py" -o perla.py &&
 curl -fsS "$base/install.sh" -o install.sh
 ```
@@ -140,9 +140,9 @@ Beide sind Vorschläge auf Basis der verfügbaren ESPHome-Konfigurationen. Der r
 
 ### ATOM Lite per USB installieren
 
-Für den **M5Stack ATOM Lite (C008, ESP32-PICO-D4)** gibt es eine [fertige USB-Firmware](https://raw.githubusercontent.com/mb-stern/BWT-Perla/development/esp32/atom-lite.factory.bin) auf Basis von ESPHome. Die [Konfiguration](esp32/atom-lite.yaml) enthält einen aktiven Bluetooth-Proxy und die Einrichtung per USB. Der ESP32 erzeugt beim ersten Start einen eigenen API-Schlüssel und speichert ihn im Flash. Die öffentliche Datei enthält weder einen gemeinsamen Schlüssel noch WLAN-Zugangsdaten. Für die Installation genügen ein Computer mit Chrome oder Edge, ein USB-C-Datenkabel und ein 2,4-GHz-WLAN.
+Für den **M5Stack ATOM Lite (C008, ESP32-PICO-D4)** gibt es eine [fertige USB-Firmware](https://raw.githubusercontent.com/mb-stern/BWT-Perla/beta/esp32/atom-lite.factory.bin) auf Basis von ESPHome. Die [Konfiguration](esp32/atom-lite.yaml) enthält einen aktiven Bluetooth-Proxy und die Einrichtung per USB. Der ESP32 erzeugt beim ersten Start einen eigenen API-Schlüssel und speichert ihn im Flash. Die öffentliche Datei enthält weder einen gemeinsamen Schlüssel noch WLAN-Zugangsdaten. Für die Installation genügen ein Computer mit Chrome oder Edge, ein USB-C-Datenkabel und ein 2,4-GHz-WLAN.
 
-> **Teststand:** Der Praxistest mit ATOM Lite und Perla steht noch aus. Diese Datei ist ausschliesslich für den klassischen ATOM Lite vorgesehen. ATOM S3, ATOM Echo und andere Boards haben eine andere Ausstattung.
+> **Modell beachten.** Diese Datei ist ausschliesslich für den klassischen ATOM Lite vorgesehen. ATOM S3, ATOM Echo und andere Boards haben eine andere Ausstattung.
 
 1. **Datei herunterladen.** Die oben verlinkte USB-Firmware lokal speichern. Die Datei heisst `atom-lite.factory.bin`. Die [SHA-256-Prüfsumme](esp32/SHA256SUMS) steht zum Vergleich bereit. Unter Windows zeigt `Get-FileHash .\atom-lite.factory.bin` in PowerShell im Downloadordner den Hash der Datei an.
 2. **Verbinden.** ATOM Lite über USB anschliessen. [ESPHome Web](https://web.esphome.io/) am Computer öffnen, **Connect** anklicken und den seriellen Anschluss des ATOM Lite auswählen. Falls kein Anschluss erscheint, zuerst ein anderes Datenkabel versuchen und den USB-Treiber prüfen.
@@ -225,7 +225,7 @@ esphome run bwt-proxy.yaml
 
 ## Symcon einrichten
 
-1. In IP-Symcon ab 8.1 die Bibliothek `https://github.com/mb-stern/BWT-Perla.git` mit Branch `development` hinzufügen. Pro Anlage eine Instanz **BWT Perla** anlegen. Beim Empfängerwechsel für dieselbe Perla die vorhandene Instanz weiterverwenden.
+1. In IP-Symcon ab 8.1 die Bibliothek `https://github.com/mb-stern/BWT-Perla.git` mit Branch `beta` hinzufügen. Pro Anlage eine Instanz **BWT Perla** anlegen. Beim Empfängerwechsel für dieselbe Perla die vorhandene Instanz weiterverwenden.
 2. Unter **Bluetooth-Verbindung** den Empfänger auswählen. Nur die zugehörigen Felder werden eingeblendet. Hostname oder IPv4 jeweils ohne Protokoll und Port eingeben.
 
 | Einstellung | A · Raspberry Pi | B · ESP32 |
@@ -396,6 +396,8 @@ Das Modul verwendet die nativen Symcon-Darstellungen für Werte und Zeitpunkte o
 Unbekannte Messwerte stehen auf −1, fehlende Zeitpunkte und ein unbekanntes RSSI auf 0. Die Wertedarstellung und die Kachel zeigen fehlende Messwerte als Strich. Bei Kommunikationsfehlern bleiben letzte Messwerte erhalten. Für die Überwachung daher auch **Offline** und den Zeitstempel **Updated** beachten. Ein ausgefallener Scan verhindert keine direkte Verbindung zur gespeicherten Adresse.
 
 ## Salzstand und Verbrauch
+
+Die Grafik in der Kachel zeigt den berechneten Füllstand. Der rote Pfeil markiert die in der Instanz eingestellte Warngrenze (Standard 10 %). Oberhalb der Grenze ist das Salz grün. Bei Erreichen oder Unterschreiten der Grenze wechselt es auf Rot. Der Salzalarm der Perla wird separat ausgewertet.
 
 Unter **Salzverlauf der BWT** erscheinen bis zu 100 lokal beobachtete Änderungen aus regulären Statusabfragen.
 
