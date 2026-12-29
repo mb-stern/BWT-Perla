@@ -136,7 +136,7 @@ Der PHP-Client im Modul steuert den [ESPHome Bluetooth Proxy](https://esphome.io
 | **[M5Stack ATOM Lite ESP32](https://www.digitec.ch/de/s1/product/m5stack-atom-lite-esp32-entwicklungsboard-kit-13520491)** | Kompaktes Gerät mit Gehäuse, USB-C-Datenkabel, USB-Stromversorgung und 2,4-GHz-WLAN. Erste Wahl für einen eigenen Proxy neben der Perla. | [USB-Installation für Symcon](#atom-lite-per-usb-installieren) |
 | **ESP32-DevKit mit ESP32-WROOM-32** | Alternative als offene Platine. Je nach Board passendes USB-Datenkabel, Stromversorgung und Gehäuse einplanen. | [Offizielle Konfiguration für Generic ESP32](https://github.com/esphome/bluetooth-proxies/blob/main/esp32-generic/esp32-generic.yaml) |
 
-Beide sind Vorschläge auf Basis der verfügbaren ESPHome-Konfigurationen. Der reale Test mit der Perla steht noch aus. Ein WEMOS D1 mini mit ESP8266 hat kein Bluetooth LE. Bei anderen Boards die [ESP32-Variante](https://esphome.io/components/esp32/) prüfen.
+Der ATOM Lite wurde mit der Perla getestet. Beim ESP32-WROOM-32 DevKit steht der Praxistest noch aus. Ein WEMOS D1 mini mit ESP8266 hat kein Bluetooth LE. Bei anderen Boards die [ESP32-Variante](https://esphome.io/components/esp32/) prüfen.
 
 ### ATOM Lite per USB installieren
 
